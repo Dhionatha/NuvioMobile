@@ -1,0 +1,115 @@
+package com.nuvio.app.features.details
+
+import android.app.Application
+import android.content.Context
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ParentsGuideIndicatorRepositoryTest {
+    @BeforeTest
+    fun initialize() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        ParentsGuideIndicatorStorage.initialize(context)
+        ParentsGuideIndicatorRepository.onProfileChanged()
+    }
+
+    @Test
+    fun startsWithProfileScopeAndNoIndicators() {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+
+        val state = ParentsGuideIndicatorRepository.uiState.value
+        assertEquals(ParentsGuideIndicatorScope.PROFILE, state.scope)
+        assertEquals(emptyMap(), state.indicators)
+    }
+
+    @Test
+    fun profileScopedChoicesSurviveReloadWithoutLeakingIntoGlobalMap() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertNull(ParentsGuideIndicatorStorage.loadGlobalPayload())
+    }
+
+    @Test
+    fun switchingScopeKeepsBothChoiceSetsIndependent() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1111111", ParentsGuideCompatibility.POSSIBLE)
+
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        ParentsGuideIndicatorRepository.setIndicator("tt2222222", ParentsGuideCompatibility.NO_INCOMPATIBILITY)
+
+        // The global map only has its own entry; the profile map is untouched.
+        assertEquals(
+            mapOf("tt2222222" to ParentsGuideCompatibility.NO_INCOMPATIBILITY),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.PROFILE)
+        assertEquals(
+            mapOf("tt1111111" to ParentsGuideCompatibility.POSSIBLE),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+
+        // Both maps survive a full reload, and so does the chosen scope.
+        ParentsGuideIndicatorRepository.onProfileChanged()
+        assertEquals(ParentsGuideIndicatorScope.PROFILE, ParentsGuideIndicatorRepository.uiState.value.scope)
+        assertEquals(
+            mapOf("tt1111111" to ParentsGuideCompatibility.POSSIBLE),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        assertEquals(
+            mapOf("tt2222222" to ParentsGuideCompatibility.NO_INCOMPATIBILITY),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
+    fun clearingAnIndicatorRemovesTheEntryAndPersists() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.UNCONFIRMED)
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", null)
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+    }
+
+    @Test
+    fun blankIdsAreIgnoredAndUnknownStoredValuesAreDropped() {
+        ParentsGuideIndicatorRepository.setIndicator("   ", ParentsGuideCompatibility.POSSIBLE)
+        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+
+        // Simulate a payload written by a future version with an unknown state id.
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE)
+            .edit()
+            .putString(
+                com.nuvio.app.core.storage.ProfileScopedKey.of("parents_guide_indicators"),
+                """{"tt1234567":"none","tt7654321":"brand-new-state"}""",
+            )
+            .commit()
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.NO_INCOMPATIBILITY),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+}

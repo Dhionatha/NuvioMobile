@@ -1,0 +1,47 @@
+package com.nuvio.app.features.details
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.nuvio.app.core.storage.ProfileScopedKey
+
+internal actual object ParentsGuideIndicatorStorage {
+    private const val preferencesName = "nuvio_parents_guide_indicators"
+    private const val scopeKey = "parents_guide_indicator_scope"
+    private const val payloadKey = "parents_guide_indicators"
+
+    private var preferences: SharedPreferences? = null
+
+    fun initialize(context: Context) {
+        preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+    }
+
+    actual fun loadScope(): String? =
+        preferences?.getString(scopeKey, null)
+
+    actual fun saveScope(scope: String) {
+        preferences
+            ?.edit()
+            ?.putString(scopeKey, scope)
+            ?.apply()
+    }
+
+    actual fun loadGlobalPayload(): String? =
+        preferences?.getString(payloadKey, null)
+
+    actual fun saveGlobalPayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(payloadKey, payload)
+            ?.apply()
+    }
+
+    actual fun loadProfilePayload(): String? =
+        preferences?.getString(ProfileScopedKey.of(payloadKey), null)
+
+    actual fun saveProfilePayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(payloadKey), payload)
+            ?.apply()
+    }
+}

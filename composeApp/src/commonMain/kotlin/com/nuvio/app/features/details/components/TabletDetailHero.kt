@@ -62,6 +62,7 @@ import com.nuvio.app.core.ui.ArtworkBackdrop
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.detail_logo_content_description
@@ -286,6 +287,8 @@ fun TabletDetailHero(
     onHeightChanged: (Int) -> Unit,
     actions: (@Composable () -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)? = null,
+    onOpenParentsGuide: (() -> Unit)? = null,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
@@ -294,6 +297,7 @@ fun TabletDetailHero(
         meta = meta,
         onOpenExternalUrl = onOpenExternalUrl,
         enabled = showParentsGuide,
+        onOpenParentsGuide = onOpenParentsGuide,
     )
     val linkedRatings = rememberLinkedExternalRatings(meta)
     val trailerAlpha by animateFloatAsState(
@@ -354,6 +358,7 @@ fun TabletDetailHero(
                     showImdbRating = showOverallRatings && !isMdbListActive,
                     onImdbClick = imdbRatingClick,
                     parentsGuideClick = parentsGuideClick,
+                    parentsGuideIndicator = parentsGuideIndicator,
                 )
                 AnimatedVisibility(
                     visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
@@ -448,6 +453,7 @@ private fun TabletHeroMetaRow(
     showImdbRating: Boolean,
     onImdbClick: (() -> Unit)?,
     parentsGuideClick: (() -> Unit)?,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val seasonCount = remember(meta.videos) {
@@ -492,6 +498,7 @@ private fun TabletHeroMetaRow(
                 label = stringResource(Res.string.details_parents_guide_button),
                 contentDescription = stringResource(Res.string.details_parents_guide),
                 onClick = click,
+                indicator = parentsGuideIndicator,
             )
         }
         if (validImdbRating != null) {
