@@ -27,7 +27,8 @@ internal fun imdbParentsGuideUrl(tconst: String): String? =
         "https://www.imdb.com/title/$titleId/parentalguide/"
     }
 
-private fun MetaDetails.imdbTitleId(): String? =
+/** Resolved IMDb title id for this meta (explicit id first, `tt...` content id second), or `null`. */
+internal fun MetaDetails.imdbTitleId(): String? =
     sequenceOf(imdbId, id)
         .mapNotNull { candidate -> candidate?.let { ImdbTitleIdPattern.find(it)?.value } }
         .firstOrNull()

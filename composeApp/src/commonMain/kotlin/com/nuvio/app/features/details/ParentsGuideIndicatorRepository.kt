@@ -1,0 +1,126 @@
+package com.nuvio.app.features.details
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** Where the user's indicator choices are stored. */
+enum class ParentsGuideIndicatorScope(val storageId: String) {
+    /** One shared map for every profile on the device. */
+    GLOBAL("global"),
+
+    /** Each profile keeps its own map. */
+    PROFILE("profile"),
+    ;
+
+    companion object {
+        fun fromStorageId(raw: String?): ParentsGuideIndicatorScope =
+            entries.firstOrNull { it.storageId == raw } ?: PROFILE
+    }
+}
+
+data class ParentsGuideIndicatorUiState(
+    val scope: ParentsGuideIndicatorScope = ParentsGuideIndicatorScope.PROFILE,
+    val indicators: Map<String, ParentsGuideCompatibility> = emptyMap(),
+)
+
+/**
+ * Holds the user's manually chosen Parents Guide compatibility indicator per IMDb id.
+ *
+ * The scope decides which of the two persisted maps (global or profile-scoped) is published and
+ * written; switching scope never migrates or discards the other map, so both choices survive a
+ * toggle back and forth.
+ */
+object ParentsGuideIndicatorRepository {
+    private val json = Json {
+        ignoreUnknownKeys = true
+    }
+
+    private var hasLoaded = false
+    private var scope: ParentsGuideIndicatorScope = ParentsGuideIndicatorScope.PROFILE
+    private var globalIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
+    private var profileIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
+
+    private val _uiState = MutableStateFlow(ParentsGuideIndicatorUiState())
+    val uiState: StateFlow<ParentsGuideIndicatorUiState> = _uiState.asStateFlow()
+
+    fun ensureLoaded() {
+        if (hasLoaded) return
+        hasLoaded = true
+        scope = ParentsGuideIndicatorScope.fromStorageId(ParentsGuideIndicatorStorage.loadScope())
+        globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
+        profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
+        publish()
+    }
+
+    fun onProfileChanged() {
+        hasLoaded = false
+        globalIndicators = emptyMap()
+        profileIndicators = emptyMap()
+        scope = ParentsGuideIndicatorScope.PROFILE
+        _uiState.value = ParentsGuideIndicatorUiState()
+        ensureLoaded()
+    }
+
+    fun setScope(newScope: ParentsGuideIndicatorScope) {
+        ensureLoaded()
+        if (scope == newScope) return
+        scope = newScope
+        ParentsGuideIndicatorStorage.saveScope(newScope.storageId)
+        publish()
+    }
+
+    fun setIndicator(imdbId: String, value: ParentsGuideCompatibility?) {
+        ensureLoaded()
+        val normalizedId = imdbId.trim().takeIf { it.isNotEmpty() } ?: return
+        val updated = activeIndicators().toMutableMap()
+        if (value == null) {
+            updated.remove(normalizedId)
+        } else {
+            updated[normalizedId] = value
+        }
+        when (scope) {
+            ParentsGuideIndicatorScope.GLOBAL -> {
+                globalIndicators = updated
+                ParentsGuideIndicatorStorage.saveGlobalPayload(encodePayload(updated))
+            }
+            ParentsGuideIndicatorScope.PROFILE -> {
+                profileIndicators = updated
+                ParentsGuideIndicatorStorage.saveProfilePayload(encodePayload(updated))
+            }
+        }
+        publish()
+    }
+
+    private fun activeIndicators(): Map<String, ParentsGuideCompatibility> = when (scope) {
+        ParentsGuideIndicatorScope.GLOBAL -> globalIndicators
+        ParentsGuideIndicatorScope.PROFILE -> profileIndicators
+    }
+
+    private fun publish() {
+        _uiState.value = ParentsGuideIndicatorUiState(
+            scope = scope,
+            indicators = activeIndicators(),
+        )
+    }
+
+    private fun decodePayload(payload: String?): Map<String, ParentsGuideCompatibility> {
+        if (payload.isNullOrBlank()) return emptyMap()
+        val raw = runCatching {
+            json.decodeFromString<Map<String, String>>(payload)
+        }.getOrDefault(emptyMap())
+        return raw.mapNotNull { (imdbId, stateId) ->
+            ParentsGuideCompatibility.fromStorageId(stateId)
+                ?.takeIf { imdbId.isNotBlank() }
+                ?.let { imdbId to it }
+        }.toMap()
+    }
+
+    private fun encodePayload(indicators: Map<String, ParentsGuideCompatibility>): String =
+        json.encodeToString(
+            indicators.mapValues { (_, value) -> value.storageId },
+        )
+}

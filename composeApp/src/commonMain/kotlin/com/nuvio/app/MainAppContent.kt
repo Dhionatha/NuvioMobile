@@ -105,6 +105,7 @@ import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.collection.CollectionSyncService
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.imdbParentsGuideUrl
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
@@ -235,6 +236,7 @@ internal fun MainAppContent(
             MetaScreenSettingsRepository.ensureLoaded()
             MetaScreenSettingsRepository.uiState
         }.collectMappedAsState { it.showParentsGuide }
+        remember { ParentsGuideIndicatorRepository.ensureLoaded() }
         val tmdbApiKey by remember {
             TmdbSettingsRepository.ensureLoaded()
             TmdbSettingsRepository.uiState
