@@ -63,6 +63,8 @@ import com.nuvio.app.features.details.MetaScreenSectionItem
 import com.nuvio.app.features.details.MetaScreenSectionKey
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorScope
 import com.nuvio.app.features.details.WatchProviderOfferCategory
 import com.nuvio.app.supportsPosterNavigationMotion
 import nuvio.composeapp.generated.resources.Res
@@ -130,6 +132,10 @@ import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order
 import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order_description
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_global
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_profile
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -200,6 +206,39 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = MetaScreenSettingsRepository::setShowParentsGuide,
                 )
+                SettingsGroupDivider(isTablet = isTablet)
+                val guideIndicatorState by remember {
+                    ParentsGuideIndicatorRepository.ensureLoaded()
+                    ParentsGuideIndicatorRepository.uiState
+                }.collectAsStateWithLifecycle()
+                SettingsChipRow(
+                    title = stringResource(Res.string.settings_parents_guide_indicator_scope),
+                    description = stringResource(Res.string.settings_parents_guide_indicator_scope_description),
+                    isTablet = isTablet,
+                    footer = stringResource(
+                        when (guideIndicatorState.scope) {
+                            ParentsGuideIndicatorScope.PROFILE ->
+                                Res.string.settings_parents_guide_indicator_scope_profile
+                            ParentsGuideIndicatorScope.GLOBAL ->
+                                Res.string.settings_parents_guide_indicator_scope_global
+                        },
+                    ),
+                ) {
+                    ParentsGuideIndicatorScope.entries.forEach { scope ->
+                        Chip(
+                            label = stringResource(
+                                when (scope) {
+                                    ParentsGuideIndicatorScope.PROFILE ->
+                                        Res.string.settings_parents_guide_indicator_scope_profile
+                                    ParentsGuideIndicatorScope.GLOBAL ->
+                                        Res.string.settings_parents_guide_indicator_scope_global
+                                },
+                            ),
+                            selected = guideIndicatorState.scope == scope,
+                            onClick = { ParentsGuideIndicatorRepository.setScope(scope) },
+                        )
+                    }
+                }
                 SettingsGroupDivider(isTablet = isTablet)
                 EpisodeRatingsSettings(isTablet = isTablet, uiState = uiState)
                 SettingsGroupDivider(isTablet = isTablet)

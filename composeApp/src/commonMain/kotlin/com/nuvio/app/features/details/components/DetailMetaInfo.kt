@@ -45,6 +45,7 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.nuvioHorizontalScrollBleed
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaExternalRating
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.formatMetaReleaseLineForDetails
 import com.nuvio.app.features.details.imdbParentsGuideUrl
@@ -84,6 +85,8 @@ fun DetailMetaInfo(
     showParentsGuide: Boolean = true,
     isMdbListActive: Boolean = false,
     onOpenExternalUrl: ((String) -> Unit)? = null,
+    onOpenParentsGuide: (() -> Unit)? = null,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
 ) {
     Column(
         modifier = modifier
@@ -99,6 +102,7 @@ fun DetailMetaInfo(
             meta = meta,
             onOpenExternalUrl = onOpenExternalUrl,
             enabled = showParentsGuide,
+            onOpenParentsGuide = onOpenParentsGuide,
         )
         val linkedRatings = rememberLinkedExternalRatings(meta)
         val validImdbRating = meta.imdbRating
@@ -144,6 +148,7 @@ fun DetailMetaInfo(
                         label = stringResource(Res.string.details_parents_guide_button),
                         contentDescription = stringResource(Res.string.details_parents_guide),
                         onClick = click,
+                        indicator = parentsGuideIndicator,
                     )
                 }
                 if (validImdbRating != null) {
@@ -305,13 +310,18 @@ internal fun rememberImdbParentsGuideClick(
     meta: MetaDetails,
     onOpenExternalUrl: ((String) -> Unit)?,
     enabled: Boolean = true,
+    onOpenParentsGuide: (() -> Unit)? = null,
 ): (() -> Unit)? {
     val parentsGuideUrl = remember(meta.id, meta.imdbId) { meta.imdbParentsGuideUrl() }
-    return remember(parentsGuideUrl, onOpenExternalUrl, enabled) {
-        if (enabled && parentsGuideUrl != null && onOpenExternalUrl != null) {
-            { onOpenExternalUrl(parentsGuideUrl) }
-        } else {
-            null
+    return remember(parentsGuideUrl, onOpenExternalUrl, enabled, onOpenParentsGuide) {
+        when {
+            !enabled || parentsGuideUrl == null -> null
+            onOpenParentsGuide != null -> onOpenParentsGuide
+            onOpenExternalUrl != null -> {
+                val url = parentsGuideUrl
+                { onOpenExternalUrl(url) }
+            }
+            else -> null
         }
     }
 }
