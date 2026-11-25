@@ -2106,6 +2106,8 @@
     <string name="parents_guide_spoiler_hidden">Spoiler — toque para revelar</string>
     <string name="parents_guide_open_imdb">Abrir no IMDb</string>
     <string name="parents_guide_sheet_unavailable">Guia parental indisponível para este título</string>
+    <string name="parents_guide_votes_summary">%1$d de %2$d classificaram como %3$s</string>
+    <string name="parents_guide_entry_pair">%1$s: %2$s</string>
     <string name="person_role_creator">Criador</string>
     <string name="person_role_director">Diretor</string>
     <string name="person_role_writer">Roteirista</string>
