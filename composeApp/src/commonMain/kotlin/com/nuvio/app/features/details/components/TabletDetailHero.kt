@@ -64,6 +64,7 @@ import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.formatRuntimeForDisplay
+import com.nuvio.app.features.details.imdbTitleId
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.detail_logo_content_description
 import nuvio.composeapp.generated.resources.details_parents_guide
@@ -287,7 +288,6 @@ fun TabletDetailHero(
     onHeightChanged: (Int) -> Unit,
     actions: (@Composable () -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)? = null,
-    onOpenParentsGuide: (() -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -297,7 +297,6 @@ fun TabletDetailHero(
         meta = meta,
         onOpenExternalUrl = onOpenExternalUrl,
         enabled = showParentsGuide,
-        onOpenParentsGuide = onOpenParentsGuide,
     )
     val linkedRatings = rememberLinkedExternalRatings(meta)
     val trailerAlpha by animateFloatAsState(
@@ -498,6 +497,9 @@ private fun TabletHeroMetaRow(
                 label = stringResource(Res.string.details_parents_guide_button),
                 contentDescription = stringResource(Res.string.details_parents_guide),
                 onClick = click,
+            )
+            ParentsGuideIndicatorButton(
+                imdbId = remember(meta) { meta.imdbTitleId() },
                 indicator = parentsGuideIndicator,
             )
         }

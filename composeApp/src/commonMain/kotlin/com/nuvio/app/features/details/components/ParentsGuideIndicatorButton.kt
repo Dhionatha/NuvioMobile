@@ -1,0 +1,184 @@
+package com.nuvio.app.features.details.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.core.ui.DialogOption
+import com.nuvio.app.core.ui.DialogSurface
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import nuvio.composeapp.generated.resources.*
+import org.jetbrains.compose.resources.stringResource
+
+private val IndicatorImdbIdPattern = Regex("tt\\d+")
+
+/**
+ * Chip that opens the manual compatibility indicator picker for one title.
+ *
+ * Sits right next to the Parents Guide badge (which opens the IMDb page in the browser) so the
+ * guide link and the user's own evaluation stay two separate actions. Renders nothing when
+ * [imdbId] is not a valid IMDb title id, since indicators are keyed by the bare `tt...` id.
+ *
+ * Shows an edit icon plus the "Evaluate" label while no state was chosen, or the state's colored
+ * icon and label afterwards. The accessible name is the picker title with the chosen state
+ * appended, so screen readers can tell the two apart without relying on color.
+ */
+@Composable
+internal fun ParentsGuideIndicatorButton(
+    imdbId: String?,
+    indicator: ParentsGuideCompatibility?,
+    modifier: Modifier = Modifier,
+) {
+    if (imdbId == null) return
+    val normalizedImdbId = remember(imdbId) {
+        IndicatorImdbIdPattern.find(imdbId)?.value ?: imdbId.trim()
+    }
+    var showIndicatorPicker by remember(normalizedImdbId) { mutableStateOf(false) }
+
+    if (showIndicatorPicker) {
+        ParentsGuideIndicatorPickerDialog(
+            current = indicator,
+            onSelect = { state ->
+                ParentsGuideIndicatorRepository.setIndicator(normalizedImdbId, state)
+                showIndicatorPicker = false
+            },
+            onClear = {
+                ParentsGuideIndicatorRepository.setIndicator(normalizedImdbId, null)
+                showIndicatorPicker = false
+            },
+            onDismiss = { showIndicatorPicker = false },
+        )
+    }
+
+    val tokens = MaterialTheme.nuvio
+    val containerColor = if (indicator != null) {
+        parentsGuideCompatibilityColor(indicator).copy(alpha = 0.14f)
+    } else {
+        tokens.colors.textPrimary.copy(alpha = tokens.opacity.hover)
+    }
+    val stateLabel = indicator?.let { parentsGuideCompatibilityLabel(it) }
+    val pickerTitle = stringResource(Res.string.parents_guide_indicator_picker_title)
+    val accessibleName = if (stateLabel != null) {
+        "$pickerTitle, $stateLabel"
+    } else {
+        pickerTitle
+    }
+    Row(
+        modifier = modifier
+            .widthIn(max = 170.dp)
+            .clip(MetaBadgeShape)
+            .background(containerColor)
+            .clickable(role = Role.Button) { showIndicatorPicker = true }
+            .semantics(mergeDescendants = true) { contentDescription = accessibleName }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (indicator != null) {
+            ParentsGuideCompatibilityIcon(state = indicator, contentDescription = null, iconSize = 16.dp)
+            Text(
+                text = parentsGuideCompatibilityLabel(indicator),
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = null,
+                tint = tokens.colors.textMuted,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(Res.string.parents_guide_indicator_evaluate),
+                style = MaterialTheme.typography.labelMedium,
+                color = tokens.colors.textMuted,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParentsGuideIndicatorPickerDialog(
+    current: ParentsGuideCompatibility?,
+    onSelect: (ParentsGuideCompatibility) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DialogSurface(
+        onDismissRequest = onDismiss,
+        title = stringResource(Res.string.parents_guide_indicator_picker_title),
+    ) {
+        ParentsGuideCompatibility.entries.forEach { state ->
+            DialogOption(
+                text = parentsGuideCompatibilityLabel(state),
+                description = parentsGuideCompatibilityDescription(state),
+                selected = current == state,
+                onClick = { onSelect(state) },
+                leading = {
+                    ParentsGuideCompatibilityIcon(
+                        state = state,
+                        contentDescription = null,
+                        iconSize = 20.dp,
+                    )
+                },
+            )
+        }
+        if (current != null) {
+            DialogOption(
+                text = stringResource(Res.string.parents_guide_indicator_clear),
+                selected = false,
+                onClick = onClear,
+                role = Role.Button,
+                leading = {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.nuvio.colors.textMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun parentsGuideCompatibilityDescription(state: ParentsGuideCompatibility): String =
+    stringResource(
+        when (state) {
+            ParentsGuideCompatibility.NO_INCOMPATIBILITY ->
+                Res.string.parents_guide_indicator_none_description
+            ParentsGuideCompatibility.POSSIBLE ->
+                Res.string.parents_guide_indicator_possible_description
+            ParentsGuideCompatibility.IDENTIFIED ->
+                Res.string.parents_guide_indicator_identified_description
+            ParentsGuideCompatibility.UNCONFIRMED ->
+                Res.string.parents_guide_indicator_unconfirmed_description
+        },
+    )
