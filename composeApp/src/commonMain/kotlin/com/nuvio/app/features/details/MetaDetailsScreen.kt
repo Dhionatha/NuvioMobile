@@ -105,7 +105,6 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.nuvio.app.features.details.components.DetailActions
 import com.nuvio.app.features.details.components.CommentDetailSheet
-import com.nuvio.app.features.details.components.ParentsGuideSheet
 import com.nuvio.app.features.details.components.DetailAdditionalInfoSection
 import com.nuvio.app.features.details.components.DetailCastSection
 import com.nuvio.app.features.details.components.DetailCommentsSection
@@ -289,7 +288,6 @@ fun MetaDetailsScreen(
     val episodeParentsGuideEnabled = metaScreenSettingsUiState.showParentsGuide &&
         tmdbSettingsUiState.apiKey.ifBlank { TmdbConfig.API_KEY }.isNotBlank()
     var episodeGuideUnavailableKeys by remember(type, id) { mutableStateOf<Set<String>>(emptySet()) }
-    var parentsGuideSheetImdbId by remember(type, id) { mutableStateOf<String?>(null) }
     val openEpisodeParentsGuide: (MetaDetails, MetaVideo) -> Unit = { guideMeta, episode ->
         val season = episode.season
         val episodeNumber = episode.episode
@@ -308,7 +306,8 @@ fun MetaDetailsScreen(
                     )
                 ) {
                     is EpisodeGuideResolution.Available ->
-                        parentsGuideSheetImdbId = resolution.imdbId
+                        imdbParentsGuideUrl(resolution.imdbId)
+                            ?.let { guideUrl -> openExternalUrl(guideUrl) }
 
                     EpisodeGuideResolution.Unavailable -> {
                         episodeGuideUnavailableKeys =
@@ -573,11 +572,6 @@ fun MetaDetailsScreen(
                 val parentsGuideIndicators by ParentsGuideIndicatorRepository.uiState.collectAsStateWithLifecycle()
                 val titleParentsGuideIndicator = titleGuideImdbId?.let {
                     parentsGuideIndicators.indicators[it]
-                }
-                val openTitleParentsGuide: (() -> Unit)? = if (titleGuideImdbId != null) {
-                    { parentsGuideSheetImdbId = titleGuideImdbId }
-                } else {
-                    null
                 }
                 val metaPreview = remember(meta) { meta.toMetaPreview() }
                 val todayIsoDate = CurrentDateProvider.todayIsoDate()
@@ -1249,7 +1243,6 @@ fun MetaDetailsScreen(
                                                 onHeroTrailerMuteToggle = HeroTrailerAudioState::toggleMuted,
                                                 onHeightChanged = { heroHeightPx.intValue = it },
                                                 onOpenExternalUrl = openExternalUrl,
-                                                onOpenParentsGuide = openTitleParentsGuide,
                                                 parentsGuideIndicator = titleParentsGuideIndicator,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
@@ -1387,7 +1380,6 @@ fun MetaDetailsScreen(
                                         onCastClick = onCastClick,
                                         onCompanyClick = onCompanyClick,
                                         onOpenExternalUrl = openExternalUrl,
-                                        onOpenParentsGuide = openTitleParentsGuide,
                                         parentsGuideIndicator = titleParentsGuideIndicator,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
@@ -1677,15 +1669,6 @@ fun MetaDetailsScreen(
                             pending = pendingTrackingRemoval,
                             onPendingChange = { pendingTrackingRemoval = it },
                         )
-
-                        parentsGuideSheetImdbId?.let { guideImdbId ->
-                            ParentsGuideSheet(
-                                imdbId = guideImdbId,
-                                title = meta.name,
-                                onOpenExternalUrl = openExternalUrl,
-                                onDismiss = { parentsGuideSheetImdbId = null },
-                            )
-                        }
 
                         selectedComment?.let { comment ->
                             val commentIndex = comments.indexOfFirst { it.id == comment.id }.coerceAtLeast(0)
@@ -2124,7 +2107,6 @@ private fun LazyListScope.configuredMetaSectionItems(
     onCastClick: ((MetaPerson, String?) -> Unit)?,
     onCompanyClick: ((MetaCompany, String) -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)?,
-    onOpenParentsGuide: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -2208,7 +2190,6 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onCastClick = onCastClick,
                     onCompanyClick = onCompanyClick,
                     onOpenExternalUrl = onOpenExternalUrl,
-                    onOpenParentsGuide = onOpenParentsGuide,
                     parentsGuideIndicator = parentsGuideIndicator,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
@@ -2441,7 +2422,6 @@ private fun ConfiguredMetaSections(
     onCastClick: ((MetaPerson, String?) -> Unit)?,
     onCompanyClick: ((MetaCompany, String) -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)?,
-    onOpenParentsGuide: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
@@ -2492,7 +2472,6 @@ private fun ConfiguredMetaSections(
                     isMdbListActive = isMdbListActive,
                     horizontalScrollPadding = horizontalScrollPadding,
                     onOpenExternalUrl = onOpenExternalUrl,
-                    onOpenParentsGuide = onOpenParentsGuide,
                     parentsGuideIndicator = parentsGuideIndicator,
                 )
             }
