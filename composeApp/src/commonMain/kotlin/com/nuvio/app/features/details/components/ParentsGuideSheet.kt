@@ -273,6 +273,30 @@ private fun ParentsGuideCategoryEntry(
             )
             SeverityChip(text = severityLabel(detail))
         }
+        if (detail != null && detail.totalVotes > 0) {
+            val dominantVotes = detail.severityVotes
+                .firstOrNull { it.level == detail.dominantSeverity }
+                ?.votes
+            if (dominantVotes != null) {
+                Text(
+                    text = stringResource(
+                        Res.string.parents_guide_votes_summary,
+                        dominantVotes,
+                        detail.totalVotes,
+                        severityLabel(detail),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                )
+            }
+            if (detail.severityVotes.isNotEmpty()) {
+                Text(
+                    text = severityBreakdownText(detail),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tokens.colors.textMuted,
+                )
+            }
+        }
         detail?.reviews?.forEachIndexed { index, review ->
             val reviewKey = "${categoryKey}_$index"
             if (review.isSpoiler && reviewKey !in revealedSpoilers) {
@@ -325,16 +349,30 @@ private fun categoryLabel(key: ParentalGuideCategoryKey): String = stringResourc
 )
 
 @Composable
-private fun severityLabel(detail: ParentalGuideCategoryDetail?): String = when {
-    detail == null || detail.dominantSeverity == null ->
-        stringResource(Res.string.parental_severity_unknown)
-    else -> when (detail.dominantSeverity) {
-        "none" -> stringResource(Res.string.parental_severity_none)
-        "mild" -> stringResource(Res.string.parental_severity_mild)
-        "moderate" -> stringResource(Res.string.parental_severity_moderate)
-        "severe" -> stringResource(Res.string.parental_severity_severe)
-        else -> detail.dominantSeverity
+private fun severityLabel(detail: ParentalGuideCategoryDetail?): String =
+    severityLevelLabel(detail?.dominantSeverity)
+
+@Composable
+private fun severityBreakdownText(detail: ParentalGuideCategoryDetail): String {
+    val parts = mutableListOf<String>()
+    for (vote in detail.severityVotes) {
+        parts += stringResource(
+            Res.string.parents_guide_entry_pair,
+            severityLevelLabel(vote.level),
+            vote.votes,
+        )
     }
+    return parts.joinToString(" · ")
+}
+
+@Composable
+private fun severityLevelLabel(level: String?): String = when (level) {
+    null -> stringResource(Res.string.parental_severity_unknown)
+    "none" -> stringResource(Res.string.parental_severity_none)
+    "mild" -> stringResource(Res.string.parental_severity_mild)
+    "moderate" -> stringResource(Res.string.parental_severity_moderate)
+    "severe" -> stringResource(Res.string.parental_severity_severe)
+    else -> level
 }
 
 @Composable

@@ -15,6 +15,7 @@ import com.nuvio.app.features.player.ParentalGuideCategoryDetail
 import com.nuvio.app.features.player.ParentalGuideCategoryKey
 import com.nuvio.app.features.player.ParentalGuideDetails
 import com.nuvio.app.features.player.ParentalGuideReview
+import com.nuvio.app.features.player.ParentalGuideSeverityVote
 import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -37,6 +38,11 @@ class ParentsGuideSheetTest {
                 key = ParentalGuideCategoryKey.VIOLENCE,
                 dominantSeverity = "moderate",
                 totalVotes = 42,
+                severityVotes = listOf(
+                    ParentalGuideSeverityVote(level = "none", votes = 5),
+                    ParentalGuideSeverityVote(level = "mild", votes = 5),
+                    ParentalGuideSeverityVote(level = "moderate", votes = 32),
+                ),
                 reviews = listOf(
                     ParentalGuideReview(text = "A fight ends with visible blood."),
                     ParentalGuideReview(text = "The killer is revealed early.", isSpoiler = true),
@@ -136,6 +142,14 @@ class ParentsGuideSheetTest {
 
         compose.onNodeWithText("Parents Guide unavailable for this title").assertIsDisplayed()
         compose.onNodeWithText("Violence").assertDoesNotExist()
+    }
+
+    @Test
+    fun voteCountsAreShownUnderTheCategoryHeader() {
+        show()
+
+        compose.onNodeWithText("32 of 42 rated this Moderate").assertIsDisplayed()
+        compose.onNodeWithText("None: 5 · Mild: 5 · Moderate: 32").assertIsDisplayed()
     }
 
     private var contentSet = false
