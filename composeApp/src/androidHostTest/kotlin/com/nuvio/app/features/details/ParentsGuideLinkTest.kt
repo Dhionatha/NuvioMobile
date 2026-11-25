@@ -169,43 +169,7 @@ class ParentsGuideLinkTest {
     }
 
     @Test
-    fun inAppSheetCallbackTakesPrecedenceOverTheExternalUrl() {
-        var openedUrl: String? = null
-        var openedInApp = 0
-        compose.setContent {
-            NuvioTheme {
-                DetailMetaInfo(
-                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
-                    onOpenExternalUrl = { openedUrl = it },
-                    onOpenParentsGuide = { openedInApp++ },
-                )
-            }
-        }
-
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide").performClick()
-
-        assertEquals(1, openedInApp)
-        assertNull(openedUrl)
-    }
-
-    @Test
-    fun inAppSheetCallbackIsIgnoredWhenTheSettingIsDisabled() {
-        compose.setContent {
-            NuvioTheme {
-                DetailMetaInfo(
-                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
-                    showParentsGuide = false,
-                    onOpenExternalUrl = { error("must not open while the setting is off") },
-                    onOpenParentsGuide = { error("must not open while the setting is off") },
-                )
-            }
-        }
-
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide").assertDoesNotExist()
-    }
-
-    @Test
-    fun compatibilityIconShowsNextToTheBadgeOnlyAfterTheUserPicksAState() {
+    fun compatibilityIndicatorButtonShowsTheChosenStateNextToTheBadge() {
         compose.setContent {
             NuvioTheme {
                 DetailMetaInfo(
@@ -216,11 +180,11 @@ class ParentsGuideLinkTest {
             }
         }
 
-        // The accessible name now carries the chosen state alongside the badge label.
-        compose.onNodeWithContentDescription(
-            "Open IMDb Parents Guide, Identified",
-            useUnmergedTree = true,
-        ).assertIsDisplayed()
+        // The badge keeps its plain accessible name; the state lives on the separate button.
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -236,7 +200,29 @@ class ParentsGuideLinkTest {
 
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified")
+        compose.onNodeWithContentDescription("Compatibility indicator", useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compatibility indicator, Identified")
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun indicatorButtonOpensThePickerDialog() {
+        compose.setContent {
+            NuvioTheme {
+                DetailMetaInfo(
+                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
+                    onOpenExternalUrl = { },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Compatibility indicator", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        compose.onNodeWithText("Compatibility indicator", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
+        compose.onNodeWithText("Identified").assertIsDisplayed()
     }
 }

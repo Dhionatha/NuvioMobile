@@ -49,6 +49,7 @@ import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.formatMetaReleaseLineForDetails
 import com.nuvio.app.features.details.imdbParentsGuideUrl
+import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.details.imdbTitleUrl
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_AUDIENCE
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_IMDB
@@ -85,7 +86,6 @@ fun DetailMetaInfo(
     showParentsGuide: Boolean = true,
     isMdbListActive: Boolean = false,
     onOpenExternalUrl: ((String) -> Unit)? = null,
-    onOpenParentsGuide: (() -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
 ) {
     Column(
@@ -102,8 +102,8 @@ fun DetailMetaInfo(
             meta = meta,
             onOpenExternalUrl = onOpenExternalUrl,
             enabled = showParentsGuide,
-            onOpenParentsGuide = onOpenParentsGuide,
         )
+        val titleImdbId = remember(meta) { meta.imdbTitleId() }
         val linkedRatings = rememberLinkedExternalRatings(meta)
         val validImdbRating = meta.imdbRating
             ?.takeIf { showOverallRatings && !isMdbListActive }
@@ -148,6 +148,9 @@ fun DetailMetaInfo(
                         label = stringResource(Res.string.details_parents_guide_button),
                         contentDescription = stringResource(Res.string.details_parents_guide),
                         onClick = click,
+                    )
+                    ParentsGuideIndicatorButton(
+                        imdbId = titleImdbId,
                         indicator = parentsGuideIndicator,
                     )
                 }
@@ -310,18 +313,15 @@ internal fun rememberImdbParentsGuideClick(
     meta: MetaDetails,
     onOpenExternalUrl: ((String) -> Unit)?,
     enabled: Boolean = true,
-    onOpenParentsGuide: (() -> Unit)? = null,
 ): (() -> Unit)? {
     val parentsGuideUrl = remember(meta.id, meta.imdbId) { meta.imdbParentsGuideUrl() }
-    return remember(parentsGuideUrl, onOpenExternalUrl, enabled, onOpenParentsGuide) {
+    return remember(parentsGuideUrl, onOpenExternalUrl, enabled) {
         when {
-            !enabled || parentsGuideUrl == null -> null
-            onOpenParentsGuide != null -> onOpenParentsGuide
-            onOpenExternalUrl != null -> {
+            !enabled || parentsGuideUrl == null || onOpenExternalUrl == null -> null
+            else -> {
                 val url = parentsGuideUrl
                 { onOpenExternalUrl(url) }
             }
-            else -> null
         }
     }
 }
