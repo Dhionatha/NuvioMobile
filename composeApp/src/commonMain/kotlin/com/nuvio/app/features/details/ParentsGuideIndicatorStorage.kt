@@ -18,6 +18,10 @@ internal expect object ParentsGuideIndicatorStorage {
     fun loadFloatingButton(): Boolean
     fun saveFloatingButton(enabled: Boolean)
 
+    /** Whether the content indicator badge is shown on artwork (covers and thumbnails). */
+    fun loadArtworkBadge(): Boolean
+    fun saveArtworkBadge(enabled: Boolean)
+
     fun loadGlobalPayload(): String?
     fun saveGlobalPayload(payload: String)
 

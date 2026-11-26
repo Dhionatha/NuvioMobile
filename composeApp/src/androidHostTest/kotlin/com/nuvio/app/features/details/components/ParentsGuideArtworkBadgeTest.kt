@@ -1,18 +1,27 @@
 package com.nuvio.app.features.details.components
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import com.nuvio.app.core.ui.NuvioPosterCard
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
+import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.home.components.HomePosterCard
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 
 @RunWith(RobolectricTestRunner::class)
@@ -20,6 +29,24 @@ import kotlin.test.Test
 class ParentsGuideArtworkBadgeTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @BeforeTest
+    fun resetGuideIndicatorState() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        ParentsGuideIndicatorStorage.initialize(context)
+        ParentsGuideIndicatorRepository.onProfileChanged()
+        ParentsGuideIndicatorRepository.setArtworkBadge(true)
+        context.getSharedPreferences("nuvio_meta_screen_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        MetaScreenSettingsStorage.initialize(context)
+        MetaScreenSettingsRepository.clearLocalState()
+    }
 
     @Test
     fun coverShowsTheContentIndicatorBadge() {
@@ -42,6 +69,56 @@ class ParentsGuideArtworkBadgeTest {
         compose.setContent {
             NuvioTheme {
                 NuvioPosterCard(title = "Movie", imageUrl = null)
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun coverShowsTheBadgeWhenBothTogglesAreEnabled() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tt1234567", type = "movie", name = "Movie"),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun coverHidesTheBadgeWhenTheArtworkToggleIsOff() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+        ParentsGuideIndicatorRepository.setArtworkBadge(false)
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tt1234567", type = "movie", name = "Movie"),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun coverHidesTheBadgeWhenTheParentsGuideIsDisabled() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+        MetaScreenSettingsRepository.setShowParentsGuide(false)
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tt1234567", type = "movie", name = "Movie"),
+                )
             }
         }
 

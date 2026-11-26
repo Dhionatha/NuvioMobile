@@ -1038,6 +1038,8 @@
     <string name="settings_parents_guide_indicator_placement_beside">Ao lado</string>
     <string name="settings_parents_guide_floating_button">Botão flutuante de avaliação</string>
     <string name="settings_parents_guide_floating_button_description">Mostre um botão flutuante sobre a página do Guia parental do IMDb no navegador para definir seu indicador de conteúdo sem sair da página.</string>
+    <string name="settings_parents_guide_artwork_badge">Indicador na arte</string>
+    <string name="settings_parents_guide_artwork_badge_description">Mostra o indicador de conteúdo nas capas, miniaturas de episódios, miniaturas de continuar assistindo e nos destaques.</string>
     <string name="settings_notifications_disabled_in_app">Notificações estão atualmente desativadas no Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Alertas de lançamento de episódios</string>
     <string name="settings_notifications_episode_release_alerts_description">Agende notificações locais quando um novo episódio de uma série salva se tornar disponível.</string>

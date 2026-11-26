@@ -9,6 +9,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val scopeKey = "parents_guide_indicator_scope"
     private const val placementKey = "parents_guide_indicator_placement"
     private const val floatingButtonKey = "parents_guide_indicator_floating"
+    private const val artworkBadgeKey = "parents_guide_indicator_artwork_badge"
     private const val payloadKey = "parents_guide_indicators"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
 
@@ -45,6 +46,16 @@ internal actual object ParentsGuideIndicatorStorage {
         preferences
             ?.edit()
             ?.putBoolean(floatingButtonKey, enabled)
+            ?.apply()
+    }
+
+    actual fun loadArtworkBadge(): Boolean =
+        preferences?.getBoolean(artworkBadgeKey, true) ?: true
+
+    actual fun saveArtworkBadge(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(artworkBadgeKey, enabled)
             ?.apply()
     }
 
