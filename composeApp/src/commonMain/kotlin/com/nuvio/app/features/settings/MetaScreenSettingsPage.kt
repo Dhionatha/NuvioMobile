@@ -63,8 +63,10 @@ import com.nuvio.app.features.details.MetaScreenSectionItem
 import com.nuvio.app.features.details.MetaScreenSectionKey
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
+import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorScope
+import com.nuvio.app.features.details.ParentsGuideOverlay
 import com.nuvio.app.features.details.WatchProviderOfferCategory
 import com.nuvio.app.supportsPosterNavigationMotion
 import nuvio.composeapp.generated.resources.Res
@@ -132,6 +134,12 @@ import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order
 import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order_description
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button
+import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_beside
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_on_button
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_global
@@ -238,6 +246,48 @@ internal fun LazyListScope.metaScreenSettingsContent(
                             onClick = { ParentsGuideIndicatorRepository.setScope(scope) },
                         )
                     }
+                }
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsChipRow(
+                    title = stringResource(Res.string.settings_parents_guide_indicator_placement),
+                    description = stringResource(Res.string.settings_parents_guide_indicator_placement_description),
+                    isTablet = isTablet,
+                    footer = stringResource(
+                        when (guideIndicatorState.placement) {
+                            ParentsGuideIndicatorPlacement.ON_BUTTON ->
+                                Res.string.settings_parents_guide_indicator_placement_on_button
+                            ParentsGuideIndicatorPlacement.BESIDE ->
+                                Res.string.settings_parents_guide_indicator_placement_beside
+                        },
+                    ),
+                ) {
+                    ParentsGuideIndicatorPlacement.entries.forEach { placement ->
+                        Chip(
+                            label = stringResource(
+                                when (placement) {
+                                    ParentsGuideIndicatorPlacement.ON_BUTTON ->
+                                        Res.string.settings_parents_guide_indicator_placement_on_button
+                                    ParentsGuideIndicatorPlacement.BESIDE ->
+                                        Res.string.settings_parents_guide_indicator_placement_beside
+                                },
+                            ),
+                            selected = guideIndicatorState.placement == placement,
+                            onClick = { ParentsGuideIndicatorRepository.setPlacement(placement) },
+                        )
+                    }
+                }
+                if (ParentsGuideOverlay.isSupported()) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.settings_parents_guide_floating_button),
+                        description = stringResource(Res.string.settings_parents_guide_floating_button_description),
+                        checked = guideIndicatorState.floatingButton,
+                        isTablet = isTablet,
+                        onCheckedChange = { enabled ->
+                            ParentsGuideIndicatorRepository.setFloatingButton(enabled)
+                            ParentsGuideOverlay.onFloatingButtonChanged(enabled)
+                        },
+                    )
                 }
                 SettingsGroupDivider(isTablet = isTablet)
                 EpisodeRatingsSettings(isTablet = isTablet, uiState = uiState)

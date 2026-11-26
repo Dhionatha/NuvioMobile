@@ -63,6 +63,7 @@ import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.imdbTitleId
 import nuvio.composeapp.generated.resources.Res
@@ -289,6 +290,7 @@ fun TabletDetailHero(
     actions: (@Composable () -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
+    parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
@@ -358,6 +360,7 @@ fun TabletDetailHero(
                     onImdbClick = imdbRatingClick,
                     parentsGuideClick = parentsGuideClick,
                     parentsGuideIndicator = parentsGuideIndicator,
+                    parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                 )
                 AnimatedVisibility(
                     visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
@@ -453,6 +456,7 @@ private fun TabletHeroMetaRow(
     onImdbClick: (() -> Unit)?,
     parentsGuideClick: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
+    parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val seasonCount = remember(meta.videos) {
@@ -493,15 +497,34 @@ private fun TabletHeroMetaRow(
             DetailHeroMetaBadge(text = rating)
         }
         parentsGuideClick?.let { click ->
+            val titleImdbId = remember(meta) { meta.imdbTitleId() }
+            val indicatorOnButton =
+                parentsGuideIndicatorPlacement == ParentsGuideIndicatorPlacement.ON_BUTTON
+            var showIndicatorPicker by remember(titleImdbId) { mutableStateOf(false) }
             ImdbParentsGuideBadge(
                 label = stringResource(Res.string.details_parents_guide_button),
                 contentDescription = stringResource(Res.string.details_parents_guide),
                 onClick = click,
+                indicator = if (indicatorOnButton) parentsGuideIndicator else null,
+                onLongClick = if (indicatorOnButton && titleImdbId != null) {
+                    { showIndicatorPicker = true }
+                } else {
+                    null
+                },
             )
-            ParentsGuideIndicatorButton(
-                imdbId = remember(meta) { meta.imdbTitleId() },
-                indicator = parentsGuideIndicator,
-            )
+            if (!indicatorOnButton) {
+                ParentsGuideIndicatorButton(
+                    imdbId = titleImdbId,
+                    indicator = parentsGuideIndicator,
+                )
+            }
+            if (showIndicatorPicker) {
+                ParentsGuideIndicatorPicker(
+                    imdbId = titleImdbId,
+                    indicator = parentsGuideIndicator,
+                    onDismiss = { showIndicatorPicker = false },
+                )
+            }
         }
         if (validImdbRating != null) {
             Row(

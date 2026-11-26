@@ -1031,6 +1031,12 @@
     <string name="settings_parents_guide_indicator_scope_description">Choose where your Parents Guide compatibility indicators are saved. Switching keeps both sets of choices.</string>
     <string name="settings_parents_guide_indicator_scope_profile">Per profile</string>
     <string name="settings_parents_guide_indicator_scope_global">All profiles</string>
+    <string name="settings_parents_guide_indicator_placement">Indicator placement</string>
+    <string name="settings_parents_guide_indicator_placement_description">Choose whether the compatibility indicator sits inside the Parents Guide button or in a separate chip next to it.</string>
+    <string name="settings_parents_guide_indicator_placement_on_button">On the button</string>
+    <string name="settings_parents_guide_indicator_placement_beside">Next to it</string>
+    <string name="settings_parents_guide_floating_button">Floating evaluate button</string>
+    <string name="settings_parents_guide_floating_button_description">Show a floating button over the IMDb Parents Guide page in the browser so you can set your compatibility indicator without leaving the page.</string>
     <string name="settings_notifications_disabled_in_app">Notifications are currently disabled in Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Episode release alerts</string>
     <string name="settings_notifications_episode_release_alerts_description">Schedule local notifications when a new episode for a saved show becomes available.</string>

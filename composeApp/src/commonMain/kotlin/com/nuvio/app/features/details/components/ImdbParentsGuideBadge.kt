@@ -1,7 +1,7 @@
 package com.nuvio.app.features.details.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -21,14 +21,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 
 /**
  * Shortcut to the IMDb Parents Guide shown next to the certification badge.
  *
  * Matches the RatingChip button on the same row: same shape, container tint, padding, icon size and
  * label style, so it reads as a regular action instead of a metadata badge. The accessible name is
- * [contentDescription] and [label] stays visible next to the icon. The manual compatibility
- * indicator lives in its own [ParentsGuideIndicatorButton] right next to this badge.
+ * [contentDescription] and [label] stays visible next to the icon.
+ *
+ * When the user chose the default "on button" indicator placement, [indicator] renders its colored
+ * icon as a trailing element and the state label is appended to the accessible name, so the current
+ * evaluation is visible without opening anything. A tap still opens the IMDb guide; a long tap (only
+ * when [onLongClick] is provided) opens the indicator picker instead.
  */
 @Composable
 internal fun ImdbParentsGuideBadge(
@@ -36,15 +41,27 @@ internal fun ImdbParentsGuideBadge(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    indicator: ParentsGuideCompatibility? = null,
+    onLongClick: (() -> Unit)? = null,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val tokens = MaterialTheme.nuvio
+    val stateLabel = indicator?.let { parentsGuideCompatibilityLabel(it) }
+    val accessibleName = if (stateLabel != null) {
+        "$contentDescription, $stateLabel"
+    } else {
+        contentDescription
+    }
     Row(
         modifier = modifier
             .clip(MetaBadgeShape)
             .background(tokens.colors.textPrimary.copy(alpha = 0.08f))
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                role = Role.Button,
+            )
+            .semantics(mergeDescendants = true) { this.contentDescription = accessibleName }
             .padding(MetaBadgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -61,5 +78,12 @@ internal fun ImdbParentsGuideBadge(
             color = contentColor,
             maxLines = 1,
         )
+        if (indicator != null) {
+            ParentsGuideCompatibilityIcon(
+                state = indicator,
+                contentDescription = null,
+                iconSize = 14.dp,
+            )
+        }
     }
 }
