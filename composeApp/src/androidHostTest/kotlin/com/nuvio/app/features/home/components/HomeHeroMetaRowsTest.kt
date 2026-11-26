@@ -1,13 +1,20 @@
 package com.nuvio.app.features.home.components
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import com.nuvio.app.features.details.MetaExternalRating
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.MetaScreenSettingsStorage
+import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_IMDB
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TMDB
@@ -16,8 +23,10 @@ import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_TRAKT
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.math.abs
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -26,6 +35,24 @@ import kotlin.test.assertTrue
 class HomeHeroMetaRowsTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @BeforeTest
+    fun resetGuideIndicatorState() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        ParentsGuideIndicatorStorage.initialize(context)
+        ParentsGuideIndicatorRepository.onProfileChanged()
+        ParentsGuideIndicatorRepository.setArtworkBadge(true)
+        context.getSharedPreferences("nuvio_meta_screen_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        MetaScreenSettingsStorage.initialize(context)
+        MetaScreenSettingsRepository.clearLocalState()
+    }
 
     private val movie = MetaPreview(
         id = "tt1",
@@ -105,14 +132,86 @@ class HomeHeroMetaRowsTest {
         compose.onNodeWithText("7.8").assertIsDisplayed()
     }
 
-    private fun show(item: MetaPreview, showImdbRating: Boolean = true) {
+    @Test
+    fun guideIndicatorShowsLeftOfTheImdbRating() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.IDENTIFIED)
+
+        show(movie)
+
+        val indicator = compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+        indicator.assertIsDisplayed()
+        val rating = compose.onNodeWithText("7.8")
+        rating.assertIsDisplayed()
+        assertTrue(
+            indicator.fetchSemanticsNode().boundsInRoot.left <
+                rating.fetchSemanticsNode().boundsInRoot.left,
+        )
+        assertSameRow(indicator, rating)
+    }
+
+    @Test
+    fun guideIndicatorShowsLeftOfTheMdbListRatings() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.POSSIBLE)
+
+        show(
+            movie.copy(
+                externalRatings = listOf(MetaExternalRating(PROVIDER_IMDB, 8.1)),
+            ),
+            showMdbListRatings = true,
+        )
+
+        val indicator = compose.onNodeWithContentDescription("Possible Alert", useUnmergedTree = true)
+        indicator.assertIsDisplayed()
+        val rating = compose.onNodeWithText("8.1")
+        rating.assertIsDisplayed()
+        assertTrue(
+            indicator.fetchSemanticsNode().boundsInRoot.left <
+                rating.fetchSemanticsNode().boundsInRoot.left,
+        )
+    }
+
+    @Test
+    fun guideIndicatorIsHiddenWhenTheArtworkBadgeToggleIsOff() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.IDENTIFIED)
+        ParentsGuideIndicatorRepository.setArtworkBadge(false)
+
+        show(movie)
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun guideIndicatorIsHiddenWhenTheParentsGuideIsDisabled() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.IDENTIFIED)
+        MetaScreenSettingsRepository.setShowParentsGuide(false)
+
+        show(movie)
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun titlesWithoutAnIndicatorShowNoGuideIcon() {
+        show(movie)
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    private fun show(
+        item: MetaPreview,
+        showImdbRating: Boolean = true,
+        showMdbListRatings: Boolean = false,
+    ) {
         compose.setContent {
             MaterialTheme {
                 HomeHeroMetaRows(
                     item = item,
                     isTablet = false,
                     showImdbRating = showImdbRating,
-                    showMdbListRatings = false,
+                    showMdbListRatings = showMdbListRatings,
                 )
             }
         }

@@ -42,6 +42,7 @@ data class ParentsGuideIndicatorUiState(
     val indicators: Map<String, ParentsGuideCompatibility> = emptyMap(),
     val placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
     val floatingButton: Boolean = false,
+    val artworkBadge: Boolean = true,
 )
 
 /**
@@ -60,6 +61,7 @@ object ParentsGuideIndicatorRepository {
     private var scope: ParentsGuideIndicatorScope = ParentsGuideIndicatorScope.PROFILE
     private var placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON
     private var floatingButton = false
+    private var artworkBadge = true
     private var globalIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
     private var profileIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
 
@@ -73,6 +75,13 @@ object ParentsGuideIndicatorRepository {
     private val _indicators = MutableStateFlow<Map<String, ParentsGuideCompatibility>>(emptyMap())
     val indicators: StateFlow<Map<String, ParentsGuideCompatibility>> = _indicators.asStateFlow()
 
+    /**
+     * Whether the artwork badge is enabled, kept in its own flow so artwork does not recompose
+     * whenever the scope, placement or floating-button setting changes.
+     */
+    private val _artworkBadgeEnabled = MutableStateFlow(true)
+    val artworkBadgeEnabled: StateFlow<Boolean> = _artworkBadgeEnabled.asStateFlow()
+
     fun ensureLoaded() {
         if (hasLoaded) return
         hasLoaded = true
@@ -81,6 +90,7 @@ object ParentsGuideIndicatorRepository {
             ParentsGuideIndicatorStorage.loadPlacement(),
         )
         floatingButton = ParentsGuideIndicatorStorage.loadFloatingButton()
+        artworkBadge = ParentsGuideIndicatorStorage.loadArtworkBadge()
         globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
         profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
         publish()
@@ -120,6 +130,15 @@ object ParentsGuideIndicatorRepository {
         publish()
     }
 
+    /** Whether the content indicator badge is shown on artwork (covers and thumbnails). */
+    fun setArtworkBadge(enabled: Boolean) {
+        ensureLoaded()
+        if (artworkBadge == enabled) return
+        artworkBadge = enabled
+        ParentsGuideIndicatorStorage.saveArtworkBadge(enabled)
+        publish()
+    }
+
     fun setIndicator(imdbId: String, value: ParentsGuideCompatibility?) {
         ensureLoaded()
         val normalizedId = imdbId.trim().takeIf { it.isNotEmpty() } ?: return
@@ -150,11 +169,13 @@ object ParentsGuideIndicatorRepository {
     private fun publish() {
         val active = activeIndicators()
         _indicators.value = active
+        _artworkBadgeEnabled.value = artworkBadge
         _uiState.value = ParentsGuideIndicatorUiState(
             scope = scope,
             indicators = active,
             placement = placement,
             floatingButton = floatingButton,
+            artworkBadge = artworkBadge,
         )
     }
 

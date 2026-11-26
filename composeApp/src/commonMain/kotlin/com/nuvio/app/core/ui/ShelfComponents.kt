@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
+import com.nuvio.app.features.details.components.ParentsGuideArtworkBadgeHeight
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.home_view_all
 import nuvio.composeapp.generated.resources.poster_logo_content_description
@@ -221,7 +222,19 @@ fun NuvioPosterCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = NuvioTokens.Space.s10, vertical = NuvioTokens.Space.s10),
+                        .padding(
+                            start = NuvioTokens.Space.s10,
+                            end = NuvioTokens.Space.s10,
+                            top = NuvioTokens.Space.s10,
+                            // Lift the logo/title clear of the badge, which hugs the bottom edge.
+                            bottom = if (parentsGuideIndicator != null) {
+                                NuvioTokens.Space.s4 +
+                                    ParentsGuideArtworkBadgeHeight +
+                                    NuvioTokens.Space.s4
+                            } else {
+                                NuvioTokens.Space.s10
+                            },
+                        ),
                 ) {
                     if (!bottomLeftLogoUrl.isNullOrBlank()) {
                         AsyncImage(
@@ -249,20 +262,13 @@ fun NuvioPosterCard(
             NuvioPosterWatchedOverlay(isWatched = isWatched)
 
             parentsGuideIndicator?.let { indicator ->
-                val hasBottomLeftOverlay = !bottomLeftLogoUrl.isNullOrBlank() ||
-                    !bottomLeftText.isNullOrBlank()
                 ParentsGuideArtworkBadge(
                     indicator = indicator,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(
                             start = NuvioTokens.Space.s10,
-                            end = NuvioTokens.Space.s10,
-                            bottom = if (hasBottomLeftOverlay) {
-                                NuvioTokens.Space.s48
-                            } else {
-                                NuvioTokens.Space.s10
-                            },
+                            bottom = NuvioTokens.Space.s4,
                         ),
                 )
             }

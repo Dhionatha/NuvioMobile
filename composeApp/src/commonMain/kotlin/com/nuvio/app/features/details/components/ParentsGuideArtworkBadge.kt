@@ -21,8 +21,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.details.EpisodeGuideImdbIds
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+
+/**
+ * Height of the artwork badge (icon plus vertical padding) at the default icon size.
+ *
+ * Used by artwork overlays to keep titles and logos clear of the badge.
+ */
+internal val ParentsGuideArtworkBadgeHeight = 20.dp
 
 /**
  * Compact artwork badge that pairs the Parents Guide icon with the user's content indicator.
@@ -65,7 +73,33 @@ internal fun parentsGuideIndicatorFor(imdbId: String?): ParentsGuideCompatibilit
         ParentsGuideIndicatorRepository.ensureLoaded()
         ParentsGuideIndicatorRepository.indicators
     }.collectAsState()
-    return imdbId?.takeIf { it.isNotBlank() }?.let { indicators[it] }
+    val badgeEnabled = rememberArtworkBadgeEnabled()
+    return if (!badgeEnabled) {
+        null
+    } else {
+        imdbId?.takeIf { it.isNotBlank() }?.let { indicators[it] }
+    }
+}
+
+/**
+ * Whether the content indicator may be shown on artwork.
+ *
+ * Two switches gate the badge: the Parents Guide master toggle
+ * ([MetaScreenSettingsRepository.uiState]) and the artwork badge toggle
+ * ([ParentsGuideIndicatorRepository.artworkBadgeEnabled]). Disabling the Parents Guide hides the
+ * indicator everywhere, and the artwork toggle hides it on artwork alone.
+ */
+@Composable
+internal fun rememberArtworkBadgeEnabled(): Boolean {
+    val guideState by remember {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.uiState
+    }.collectAsState()
+    val badgeEnabled by remember {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+        ParentsGuideIndicatorRepository.artworkBadgeEnabled
+    }.collectAsState()
+    return guideState.showParentsGuide && badgeEnabled
 }
 
 /**
@@ -87,7 +121,9 @@ internal fun parentsGuideIndicatorForEpisode(
         ParentsGuideIndicatorRepository.ensureLoaded()
         ParentsGuideIndicatorRepository.indicators
     }.collectAsState()
-    return remember(episodeIds, indicators, metaId, seasonNumber, episodeNumber) {
+    val badgeEnabled = rememberArtworkBadgeEnabled()
+    return remember(episodeIds, indicators, badgeEnabled, metaId, seasonNumber, episodeNumber) {
+        if (!badgeEnabled) return@remember null
         val season = seasonNumber ?: return@remember null
         val episode = episodeNumber ?: return@remember null
         val imdbId = episodeIds[EpisodeGuideImdbIds.key(metaId, season, episode)] ?: return@remember null
@@ -113,7 +149,9 @@ internal fun rememberEpisodeGuideIndicators(
         ParentsGuideIndicatorRepository.ensureLoaded()
         ParentsGuideIndicatorRepository.indicators
     }.collectAsState()
-    return remember(episodeIds, indicators, meta) {
+    val badgeEnabled = rememberArtworkBadgeEnabled()
+    return remember(episodeIds, indicators, badgeEnabled, meta) {
+        if (!badgeEnabled) return@remember emptyMap()
         buildMap {
             meta.videos.forEach { episode ->
                 val season = episode.season ?: return@forEach
