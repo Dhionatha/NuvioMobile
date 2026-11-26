@@ -123,6 +123,24 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
+    fun artworkBadgeStartsEnabled() {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+
+        assertEquals(true, ParentsGuideIndicatorRepository.uiState.value.artworkBadge)
+        assertEquals(true, ParentsGuideIndicatorRepository.artworkBadgeEnabled.value)
+    }
+
+    @Test
+    fun artworkBadgePersistsAcrossReloads() {
+        ParentsGuideIndicatorRepository.setArtworkBadge(false)
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(false, ParentsGuideIndicatorRepository.uiState.value.artworkBadge)
+        assertEquals(false, ParentsGuideIndicatorRepository.artworkBadgeEnabled.value)
+    }
+
+    @Test
     fun placementAndFloatingButtonPersistAcrossReloads() {
         ParentsGuideIndicatorRepository.setPlacement(ParentsGuideIndicatorPlacement.BESIDE)
         ParentsGuideIndicatorRepository.setFloatingButton(true)

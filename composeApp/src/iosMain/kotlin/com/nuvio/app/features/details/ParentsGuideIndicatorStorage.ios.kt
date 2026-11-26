@@ -7,6 +7,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val scopeKey = "parents_guide_indicator_scope"
     private const val placementKey = "parents_guide_indicator_placement"
     private const val floatingButtonKey = "parents_guide_indicator_floating"
+    private const val artworkBadgeKey = "parents_guide_indicator_artwork_badge"
     private const val payloadKey = "parents_guide_indicators"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
 
@@ -29,6 +30,16 @@ internal actual object ParentsGuideIndicatorStorage {
 
     actual fun saveFloatingButton(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = floatingButtonKey)
+    }
+
+    actual fun loadArtworkBadge(): Boolean {
+        val stored = NSUserDefaults.standardUserDefaults.objectForKey(artworkBadgeKey)
+        if (stored == null) return true
+        return NSUserDefaults.standardUserDefaults.boolForKey(artworkBadgeKey)
+    }
+
+    actual fun saveArtworkBadge(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = artworkBadgeKey)
     }
 
     actual fun loadGlobalPayload(): String? =

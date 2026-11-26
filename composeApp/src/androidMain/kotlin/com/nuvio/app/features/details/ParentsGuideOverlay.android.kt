@@ -232,8 +232,14 @@ private fun OverlayContent(
                 current = indicator,
                 onSelect = { state ->
                     ParentsGuideIndicatorRepository.setIndicator(titleId, state)
+                    // Go back to the bubble so the chosen state stays visible instead of the
+                    // floating button looking like it vanished with the panel.
+                    panelVisible = false
                 },
-                onClear = { ParentsGuideIndicatorRepository.setIndicator(titleId, null) },
+                onClear = {
+                    ParentsGuideIndicatorRepository.setIndicator(titleId, null)
+                    panelVisible = false
+                },
                 onClose = onClose,
             )
         } else {

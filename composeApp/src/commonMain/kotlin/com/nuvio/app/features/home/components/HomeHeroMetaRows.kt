@@ -21,12 +21,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedMediaStatusLabel
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.components.DetailHeroMetaBadge
 import com.nuvio.app.features.details.components.ImdbRatingSourceLabel
 import com.nuvio.app.features.details.components.ImdbYellow
+import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
 import com.nuvio.app.features.details.components.RatingsRow
 import com.nuvio.app.features.details.components.formatOneDecimal
+import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
+import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
 import com.nuvio.app.features.details.formatRuntimeForDisplay
+import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.home.MetaPreview
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.media_movie
@@ -64,6 +69,11 @@ internal fun HomeHeroMetaRows(
         ?.let(::formatOneDecimal)
     val primaryImdbRating = imdbRating?.takeIf { !isSeries && badges.isEmpty() }
     val secondaryImdbRating = imdbRating?.takeIf { primaryImdbRating == null }
+    val guideIndicator = parentsGuideIndicatorFor(item.imdbTitleId())
+    val showIndicatorWithoutRating = guideIndicator != null &&
+        primaryImdbRating == null &&
+        secondaryImdbRating == null &&
+        ratings.isEmpty()
     val horizontalAlignment = if (isTablet) Alignment.Start else Alignment.CenterHorizontally
     val rowArrangement = Arrangement.spacedBy(8.dp, horizontalAlignment)
 
@@ -77,6 +87,9 @@ internal fun HomeHeroMetaRows(
             horizontalArrangement = rowArrangement,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (showIndicatorWithoutRating) {
+                HeroGuideIndicator(indicator = guideIndicator)
+            }
             HeroMetaText(text = typeLabel)
             genre?.let {
                 HeroMetaDot()
@@ -92,7 +105,7 @@ internal fun HomeHeroMetaRows(
             }
             primaryImdbRating?.let {
                 HeroMetaDot()
-                HeroImdbRating(rating = it)
+                HeroImdbRating(rating = it, indicator = guideIndicator)
             }
         }
 
@@ -111,7 +124,7 @@ internal fun HomeHeroMetaRows(
                 }
                 secondaryImdbRating?.let {
                     if (badges.isNotEmpty()) HeroMetaDot()
-                    HeroImdbRating(rating = it)
+                    HeroImdbRating(rating = it, indicator = guideIndicator)
                 }
                 language?.let {
                     if (badges.isNotEmpty() || secondaryImdbRating != null) HeroMetaDot()
@@ -121,18 +134,39 @@ internal fun HomeHeroMetaRows(
         }
 
         if (ratings.isNotEmpty()) {
-            RatingsRow(
-                ratings = ratings,
-                maxItems = HERO_RATINGS_LIMIT,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                guideIndicator?.let {
+                    HeroGuideIndicator(indicator = it)
+                }
+                RatingsRow(
+                    ratings = ratings,
+                    maxItems = HERO_RATINGS_LIMIT,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun HeroImdbRating(rating: String) {
+private fun HeroGuideIndicator(indicator: ParentsGuideCompatibility) {
+    ParentsGuideCompatibilityIcon(
+        state = indicator,
+        contentDescription = parentsGuideCompatibilityLabel(indicator),
+        iconSize = 16.dp,
+    )
+}
+
+@Composable
+private fun HeroImdbRating(
+    rating: String,
+    indicator: ParentsGuideCompatibility? = null,
+) {
     val textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
     Row(verticalAlignment = Alignment.CenterVertically) {
+        indicator?.let {
+            HeroGuideIndicator(indicator = it)
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         ImdbRatingSourceLabel(storeTextStyle = textStyle)
         Spacer(modifier = Modifier.width(5.dp))
         Text(
