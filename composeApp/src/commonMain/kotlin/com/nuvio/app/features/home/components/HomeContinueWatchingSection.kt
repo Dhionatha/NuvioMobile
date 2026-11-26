@@ -63,6 +63,8 @@ import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
+import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
+import com.nuvio.app.features.details.components.parentsGuideIndicatorForEpisode
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import com.nuvio.app.features.watchprogress.ContinueWatchingSectionStyle
@@ -708,6 +710,11 @@ private fun ContinueWatchingCard(
     val badgeText = continueWatchingCardBadgeText(item = item, airDateText = airDateText)
     val backgroundColor = MaterialTheme.colorScheme.background
     val badgeBackground = continueWatchingBadgeBackground(item)
+    val parentsGuideIndicator = parentsGuideIndicatorForEpisode(
+        metaId = item.parentMetaId,
+        seasonNumber = item.seasonNumber,
+        episodeNumber = item.episodeNumber,
+    )
 
     Box(
         modifier = Modifier
@@ -846,6 +853,26 @@ private fun ContinueWatchingCard(
                 )
             }
         }
+        parentsGuideIndicator?.let { indicator ->
+            ParentsGuideArtworkBadge(
+                indicator = indicator,
+                iconSize = 12.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = cardMetrics.badgeInset,
+                        bottom = if (item.progressFraction > 0f) {
+                            // Keep the badge above the progress bar instead of over it.
+                            cardMetrics.badgeInset +
+                                cardMetrics.progressHeight +
+                                cardMetrics.progressBottomPadding +
+                                4.dp
+                        } else {
+                            cardMetrics.badgeInset
+                        },
+                    ),
+            )
+        }
     }
 }
 
@@ -918,14 +945,30 @@ private fun ContinueWatchingWideCard(
             useEpisodeThumbnails = useEpisodeThumbnails,
             artworkUrl = artworkUrl,
         )
-        ArtworkPanel(
-            imageUrl = artworkUrl,
-            width = layout.widePosterStripWidth,
-            blurred = shouldBlurArtwork,
-            fallbackUrl = item.fallbackUrlForArtwork(artworkUrl),
-            contentScale = if (item.isCloudLibraryItem()) ContentScale.Fit else ContentScale.Crop,
-            modifier = Modifier.fillMaxHeight(),
+        val parentsGuideIndicator = parentsGuideIndicatorForEpisode(
+            metaId = item.parentMetaId,
+            seasonNumber = item.seasonNumber,
+            episodeNumber = item.episodeNumber,
         )
+        Box(modifier = Modifier.fillMaxHeight()) {
+            ArtworkPanel(
+                imageUrl = artworkUrl,
+                width = layout.widePosterStripWidth,
+                blurred = shouldBlurArtwork,
+                fallbackUrl = item.fallbackUrlForArtwork(artworkUrl),
+                contentScale = if (item.isCloudLibraryItem()) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxHeight(),
+            )
+            parentsGuideIndicator?.let { indicator ->
+                ParentsGuideArtworkBadge(
+                    indicator = indicator,
+                    iconSize = 12.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp),
+                )
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -1030,6 +1073,11 @@ private fun ContinueWatchingPosterCard(
 ) {
     val cornerRadius = rememberPosterCardStyleUiState().cornerRadiusDp.dp
     val imageUrl = item.continueWatchingPosterArtworkUrl(useEpisodeThumbnails)
+    val parentsGuideIndicator = parentsGuideIndicatorForEpisode(
+        metaId = item.parentMetaId,
+        seasonNumber = item.seasonNumber,
+        episodeNumber = item.episodeNumber,
+    )
     Column(
         modifier = Modifier.width(layout.posterCardWidth),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1108,6 +1156,23 @@ private fun ContinueWatchingPosterCard(
                         trackColor = MaterialTheme.colorScheme.surfaceTint.copy(alpha = 0.16f),
                     )
                 }
+            }
+            parentsGuideIndicator?.let { indicator ->
+                ParentsGuideArtworkBadge(
+                    indicator = indicator,
+                    iconSize = 12.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = 8.dp,
+                            bottom = if (item.progressFraction > 0f) {
+                                // Keep the badge above the progress bar instead of over it.
+                                layout.progressHeight + 26.dp
+                            } else {
+                                8.dp
+                            },
+                        ),
+                )
             }
         }
 

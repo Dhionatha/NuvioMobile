@@ -1,5 +1,7 @@
 package com.nuvio.app.features.details
 
+import com.nuvio.app.features.home.MetaPreview
+
 private val ImdbTitleIdPattern = Regex("tt\\d+")
 
 /**
@@ -32,3 +34,11 @@ internal fun MetaDetails.imdbTitleId(): String? =
     sequenceOf(imdbId, id)
         .mapNotNull { candidate -> candidate?.let { ImdbTitleIdPattern.find(it)?.value } }
         .firstOrNull()
+
+/**
+ * Resolved IMDb title id for a catalog preview, or `null` when its content id is not an IMDb id.
+ *
+ * Catalog ids follow the Stremio convention, where an IMDb title shows up as `tt...`.
+ */
+internal fun MetaPreview.imdbTitleId(): String? =
+    ImdbTitleIdPattern.find(id)?.value

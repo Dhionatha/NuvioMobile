@@ -10,6 +10,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val placementKey = "parents_guide_indicator_placement"
     private const val floatingButtonKey = "parents_guide_indicator_floating"
     private const val payloadKey = "parents_guide_indicators"
+    private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
 
     private var preferences: SharedPreferences? = null
 
@@ -64,6 +65,16 @@ internal actual object ParentsGuideIndicatorStorage {
         preferences
             ?.edit()
             ?.putString(ProfileScopedKey.of(payloadKey), payload)
+            ?.apply()
+    }
+
+    actual fun loadEpisodeImdbIdsPayload(): String? =
+        preferences?.getString(episodeImdbIdsKey, null)
+
+    actual fun saveEpisodeImdbIdsPayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(episodeImdbIdsKey, payload)
             ?.apply()
     }
 }
