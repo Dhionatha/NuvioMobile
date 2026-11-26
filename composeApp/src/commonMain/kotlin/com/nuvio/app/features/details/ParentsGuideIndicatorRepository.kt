@@ -22,9 +22,26 @@ enum class ParentsGuideIndicatorScope(val storageId: String) {
     }
 }
 
+/** Where the compatibility indicator is rendered relative to the Parents Guide button. */
+enum class ParentsGuideIndicatorPlacement(val storageId: String) {
+    /** Inside the Parents Guide button itself (default). */
+    ON_BUTTON("on_button"),
+
+    /** In a separate chip right next to the Parents Guide button. */
+    BESIDE("beside"),
+    ;
+
+    companion object {
+        fun fromStorageId(raw: String?): ParentsGuideIndicatorPlacement =
+            entries.firstOrNull { it.storageId == raw } ?: ON_BUTTON
+    }
+}
+
 data class ParentsGuideIndicatorUiState(
     val scope: ParentsGuideIndicatorScope = ParentsGuideIndicatorScope.PROFILE,
     val indicators: Map<String, ParentsGuideCompatibility> = emptyMap(),
+    val placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    val floatingButton: Boolean = false,
 )
 
 /**
@@ -41,6 +58,8 @@ object ParentsGuideIndicatorRepository {
 
     private var hasLoaded = false
     private var scope: ParentsGuideIndicatorScope = ParentsGuideIndicatorScope.PROFILE
+    private var placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON
+    private var floatingButton = false
     private var globalIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
     private var profileIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
 
@@ -51,6 +70,10 @@ object ParentsGuideIndicatorRepository {
         if (hasLoaded) return
         hasLoaded = true
         scope = ParentsGuideIndicatorScope.fromStorageId(ParentsGuideIndicatorStorage.loadScope())
+        placement = ParentsGuideIndicatorPlacement.fromStorageId(
+            ParentsGuideIndicatorStorage.loadPlacement(),
+        )
+        floatingButton = ParentsGuideIndicatorStorage.loadFloatingButton()
         globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
         profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
         publish()
@@ -70,6 +93,22 @@ object ParentsGuideIndicatorRepository {
         if (scope == newScope) return
         scope = newScope
         ParentsGuideIndicatorStorage.saveScope(newScope.storageId)
+        publish()
+    }
+
+    fun setPlacement(newPlacement: ParentsGuideIndicatorPlacement) {
+        ensureLoaded()
+        if (placement == newPlacement) return
+        placement = newPlacement
+        ParentsGuideIndicatorStorage.savePlacement(newPlacement.storageId)
+        publish()
+    }
+
+    fun setFloatingButton(enabled: Boolean) {
+        ensureLoaded()
+        if (floatingButton == enabled) return
+        floatingButton = enabled
+        ParentsGuideIndicatorStorage.saveFloatingButton(enabled)
         publish()
     }
 
@@ -104,6 +143,8 @@ object ParentsGuideIndicatorRepository {
         _uiState.value = ParentsGuideIndicatorUiState(
             scope = scope,
             indicators = activeIndicators(),
+            placement = placement,
+            floatingButton = floatingButton,
         )
     }
 

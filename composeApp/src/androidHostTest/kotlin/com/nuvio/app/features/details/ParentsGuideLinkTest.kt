@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.details.components.DetailMetaInfo
@@ -169,7 +171,7 @@ class ParentsGuideLinkTest {
     }
 
     @Test
-    fun compatibilityIndicatorButtonShowsTheChosenStateNextToTheBadge() {
+    fun indicatorRidesInsideTheBadgeByDefault() {
         compose.setContent {
             NuvioTheme {
                 DetailMetaInfo(
@@ -180,7 +182,82 @@ class ParentsGuideLinkTest {
             }
         }
 
-        // The badge keeps its plain accessible name; the state lives on the separate button.
+        // Default placement: the state icon lives inside the badge and no chip sits next to it.
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun longPressingTheBadgeOpensTheIndicatorPicker() {
+        compose.setContent {
+            NuvioTheme {
+                DetailMetaInfo(
+                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
+                    onOpenExternalUrl = { },
+                    parentsGuideIndicator = ParentsGuideCompatibility.IDENTIFIED,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performTouchInput { longClick() }
+
+        compose.onNodeWithText("Compatibility indicator", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
+        compose.onNodeWithText("Identified").assertIsDisplayed()
+    }
+
+    @Test
+    fun separateChipRendersWhenPlacementIsBeside() {
+        compose.setContent {
+            NuvioTheme {
+                DetailMetaInfo(
+                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
+                    onOpenExternalUrl = { },
+                    parentsGuideIndicator = ParentsGuideCompatibility.IDENTIFIED,
+                    parentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.BESIDE,
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
+            .assertIsDisplayed()
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+            .assertDoesNotExist()
+        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+
+        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
+    }
+
+    @Test
+    fun tabletHeroShowsTheIndicatorChipWhenPlacedBeside() {
+        compose.setContent {
+            NuvioTheme {
+                TabletDetailHero(
+                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
+                    showOverview = true,
+                    showOverallRatings = true,
+                    showParentsGuide = true,
+                    isMdbListActive = false,
+                    horizontalPadding = 16.dp,
+                    heroTrailerSourceUrl = null,
+                    heroTrailerReady = false,
+                    heroTrailerMuted = true,
+                    onHeroTrailerMuteToggle = {},
+                    onHeightChanged = {},
+                    actions = null,
+                    onOpenExternalUrl = { },
+                    parentsGuideIndicator = ParentsGuideCompatibility.IDENTIFIED,
+                    parentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.BESIDE,
+                )
+            }
+        }
+
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
         compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
@@ -201,28 +278,8 @@ class ParentsGuideLinkTest {
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
         compose.onNodeWithContentDescription("Compatibility indicator", useUnmergedTree = true)
-            .assertIsDisplayed()
+            .assertDoesNotExist()
         compose.onNodeWithContentDescription("Compatibility indicator, Identified")
             .assertDoesNotExist()
-    }
-
-    @Test
-    fun indicatorButtonOpensThePickerDialog() {
-        compose.setContent {
-            NuvioTheme {
-                DetailMetaInfo(
-                    meta = MetaDetails(id = "tt1234567", type = "movie", name = "Movie", ageRating = "PG-13"),
-                    onOpenExternalUrl = { },
-                )
-            }
-        }
-
-        compose.onNodeWithContentDescription("Compatibility indicator", useUnmergedTree = true)
-            .assertIsDisplayed()
-            .performClick()
-
-        compose.onNodeWithText("Compatibility indicator", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
-        compose.onNodeWithText("Identified").assertIsDisplayed()
     }
 }

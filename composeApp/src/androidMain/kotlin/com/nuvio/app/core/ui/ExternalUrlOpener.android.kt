@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import com.nuvio.app.features.details.ParentsGuideOverlay
 
 @Composable
 actual fun rememberExternalUrlOpener(): ExternalUrlOpener {
@@ -36,11 +37,15 @@ internal class AndroidExternalUrlOpener(
         val uri = Uri.parse(normalized)
 
         if (!uri.isWebUrl()) {
-            return openWithSystemHandler(normalized)
+            val opened = openWithSystemHandler(normalized)
+            if (opened) ParentsGuideOverlay.onGuideUrlOpened(normalized)
+            return opened
         }
 
-        return runCatching { launchCustomTab(context, uri) }.isSuccess ||
+        val opened = runCatching { launchCustomTab(context, uri) }.isSuccess ||
             openWithSystemHandler(normalized)
+        if (opened) ParentsGuideOverlay.onGuideUrlOpened(normalized)
+        return opened
     }
 
     private fun openWithSystemHandler(url: String): Boolean =

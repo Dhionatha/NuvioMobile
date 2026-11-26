@@ -112,4 +112,40 @@ class ParentsGuideIndicatorRepositoryTest {
             ParentsGuideIndicatorRepository.uiState.value.indicators,
         )
     }
+
+    @Test
+    fun placementAndFloatingButtonStartWithTheirDefaults() {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+
+        val state = ParentsGuideIndicatorRepository.uiState.value
+        assertEquals(ParentsGuideIndicatorPlacement.ON_BUTTON, state.placement)
+        assertEquals(false, state.floatingButton)
+    }
+
+    @Test
+    fun placementAndFloatingButtonPersistAcrossReloads() {
+        ParentsGuideIndicatorRepository.setPlacement(ParentsGuideIndicatorPlacement.BESIDE)
+        ParentsGuideIndicatorRepository.setFloatingButton(true)
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        val state = ParentsGuideIndicatorRepository.uiState.value
+        assertEquals(ParentsGuideIndicatorPlacement.BESIDE, state.placement)
+        assertEquals(true, state.floatingButton)
+    }
+
+    @Test
+    fun unknownStoredPlacementFallsBackToOnButton() {
+        val context = RuntimeEnvironment.getApplication()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE)
+            .edit()
+            .putString("parents_guide_indicator_placement", "somewhere-else")
+            .commit()
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(
+            ParentsGuideIndicatorPlacement.ON_BUTTON,
+            ParentsGuideIndicatorRepository.uiState.value.placement,
+        )
+    }
 }

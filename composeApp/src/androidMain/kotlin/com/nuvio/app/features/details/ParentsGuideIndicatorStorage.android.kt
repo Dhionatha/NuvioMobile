@@ -7,6 +7,8 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 internal actual object ParentsGuideIndicatorStorage {
     private const val preferencesName = "nuvio_parents_guide_indicators"
     private const val scopeKey = "parents_guide_indicator_scope"
+    private const val placementKey = "parents_guide_indicator_placement"
+    private const val floatingButtonKey = "parents_guide_indicator_floating"
     private const val payloadKey = "parents_guide_indicators"
 
     private var preferences: SharedPreferences? = null
@@ -22,6 +24,26 @@ internal actual object ParentsGuideIndicatorStorage {
         preferences
             ?.edit()
             ?.putString(scopeKey, scope)
+            ?.apply()
+    }
+
+    actual fun loadPlacement(): String? =
+        preferences?.getString(placementKey, null)
+
+    actual fun savePlacement(placement: String) {
+        preferences
+            ?.edit()
+            ?.putString(placementKey, placement)
+            ?.apply()
+    }
+
+    actual fun loadFloatingButton(): Boolean =
+        preferences?.getBoolean(floatingButtonKey, false) ?: false
+
+    actual fun saveFloatingButton(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(floatingButtonKey, enabled)
             ?.apply()
     }
 

@@ -821,6 +821,16 @@ internal fun settingsSearchEntries(
             stringResource(Res.string.settings_parents_guide_indicator_scope_description),
         ),
         PlaybackSearchRow(
+            "meta-parents-guide-placement",
+            stringResource(Res.string.settings_parents_guide_indicator_placement),
+            stringResource(Res.string.settings_parents_guide_indicator_placement_description),
+        ),
+        PlaybackSearchRow(
+            "meta-parents-guide-floating",
+            stringResource(Res.string.settings_parents_guide_floating_button),
+            stringResource(Res.string.settings_parents_guide_floating_button_description),
+        ),
+        PlaybackSearchRow(
             "meta-episode-ratings",
             stringResource(Res.string.layout_episode_ratings),
             listOf(

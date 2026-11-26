@@ -5,6 +5,8 @@ import platform.Foundation.NSUserDefaults
 
 internal actual object ParentsGuideIndicatorStorage {
     private const val scopeKey = "parents_guide_indicator_scope"
+    private const val placementKey = "parents_guide_indicator_placement"
+    private const val floatingButtonKey = "parents_guide_indicator_floating"
     private const val payloadKey = "parents_guide_indicators"
 
     actual fun loadScope(): String? =
@@ -12,6 +14,20 @@ internal actual object ParentsGuideIndicatorStorage {
 
     actual fun saveScope(scope: String) {
         NSUserDefaults.standardUserDefaults.setObject(scope, forKey = scopeKey)
+    }
+
+    actual fun loadPlacement(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(placementKey)
+
+    actual fun savePlacement(placement: String) {
+        NSUserDefaults.standardUserDefaults.setObject(placement, forKey = placementKey)
+    }
+
+    actual fun loadFloatingButton(): Boolean =
+        NSUserDefaults.standardUserDefaults.boolForKey(floatingButtonKey)
+
+    actual fun saveFloatingButton(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = floatingButtonKey)
     }
 
     actual fun loadGlobalPayload(): String? =
