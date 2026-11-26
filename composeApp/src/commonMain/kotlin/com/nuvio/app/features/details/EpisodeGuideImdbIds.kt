@@ -44,6 +44,12 @@ object EpisodeGuideImdbIds {
         _ids.value = cachedIds
     }
 
+    /** Drops the in-memory copy and reads the persisted cache again. */
+    fun reload() {
+        hasLoaded = false
+        ensureLoaded()
+    }
+
     /** Cached IMDb id for [key], or `null` when the episode was never resolved. */
     fun get(key: String): String? {
         ensureLoaded()
