@@ -1032,6 +1032,12 @@
     <string name="settings_parents_guide_indicator_scope_description">Escolha onde salvar seus indicadores de compatibilidade do Guia parental. Trocar de escopo mantém os dois conjuntos de escolhas.</string>
     <string name="settings_parents_guide_indicator_scope_profile">Por perfil</string>
     <string name="settings_parents_guide_indicator_scope_global">Todos os perfis</string>
+    <string name="settings_parents_guide_indicator_placement">Posição do indicador</string>
+    <string name="settings_parents_guide_indicator_placement_description">Escolha se o indicador de compatibilidade fica dentro do botão do Guia parental ou em um chip separado ao lado dele.</string>
+    <string name="settings_parents_guide_indicator_placement_on_button">No botão</string>
+    <string name="settings_parents_guide_indicator_placement_beside">Ao lado</string>
+    <string name="settings_parents_guide_floating_button">Botão flutuante de avaliação</string>
+    <string name="settings_parents_guide_floating_button_description">Mostre um botão flutuante sobre a página do Guia parental do IMDb no navegador para definir seu indicador de compatibilidade sem sair da página.</string>
     <string name="settings_notifications_disabled_in_app">Notificações estão atualmente desativadas no Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Alertas de lançamento de episódios</string>
     <string name="settings_notifications_episode_release_alerts_description">Agende notificações locais quando um novo episódio de uma série salva se tornar disponível.</string>

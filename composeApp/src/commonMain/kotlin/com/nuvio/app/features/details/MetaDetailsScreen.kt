@@ -1245,6 +1245,7 @@ fun MetaDetailsScreen(
                                                 onHeightChanged = { heroHeightPx.intValue = it },
                                                 onOpenExternalUrl = openExternalUrl,
                                                 parentsGuideIndicator = titleParentsGuideIndicator,
+                                                parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
                                                         DetailActions(
@@ -1382,6 +1383,7 @@ fun MetaDetailsScreen(
                                         onCompanyClick = onCompanyClick,
                                         onOpenExternalUrl = openExternalUrl,
                                         parentsGuideIndicator = titleParentsGuideIndicator,
+                                        parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
@@ -2109,6 +2111,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     onCompanyClick: ((MetaCompany, String) -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
+    parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2192,6 +2195,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onCompanyClick = onCompanyClick,
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
+                    parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
@@ -2424,6 +2428,7 @@ private fun ConfiguredMetaSections(
     onCompanyClick: ((MetaCompany, String) -> Unit)?,
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
+    parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2474,6 +2479,7 @@ private fun ConfiguredMetaSections(
                     horizontalScrollPadding = horizontalScrollPadding,
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
+                    parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                 )
             }
             MetaScreenSectionKey.WHERE_TO_WATCH -> {

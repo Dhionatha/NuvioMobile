@@ -134,37 +134,82 @@ private fun ParentsGuideIndicatorPickerDialog(
         onDismissRequest = onDismiss,
         title = stringResource(Res.string.parents_guide_indicator_picker_title),
     ) {
-        ParentsGuideCompatibility.entries.forEach { state ->
-            DialogOption(
-                text = parentsGuideCompatibilityLabel(state),
-                description = parentsGuideCompatibilityDescription(state),
-                selected = current == state,
-                onClick = { onSelect(state) },
-                leading = {
-                    ParentsGuideCompatibilityIcon(
-                        state = state,
-                        contentDescription = null,
-                        iconSize = 20.dp,
-                    )
-                },
-            )
-        }
-        if (current != null) {
-            DialogOption(
-                text = stringResource(Res.string.parents_guide_indicator_clear),
-                selected = false,
-                onClick = onClear,
-                role = Role.Button,
-                leading = {
-                    Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = MaterialTheme.nuvio.colors.textMuted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-            )
-        }
+        ParentsGuideIndicatorPickerContent(
+            current = current,
+            onSelect = onSelect,
+            onClear = onClear,
+        )
+    }
+}
+
+/**
+ * Standalone indicator picker dialog for hosts that render the Parents Guide badge themselves
+ * (e.g. the details meta row when the indicator sits on the button). Normalizes [imdbId] the same
+ * way [ParentsGuideIndicatorButton] does and writes through [ParentsGuideIndicatorRepository].
+ */
+@Composable
+internal fun ParentsGuideIndicatorPicker(
+    imdbId: String?,
+    indicator: ParentsGuideCompatibility?,
+    onDismiss: () -> Unit,
+) {
+    if (imdbId == null) return
+    val normalizedImdbId = remember(imdbId) {
+        IndicatorImdbIdPattern.find(imdbId)?.value ?: imdbId.trim()
+    }
+    ParentsGuideIndicatorPickerDialog(
+        current = indicator,
+        onSelect = { state ->
+            ParentsGuideIndicatorRepository.setIndicator(normalizedImdbId, state)
+            onDismiss()
+        },
+        onClear = {
+            ParentsGuideIndicatorRepository.setIndicator(normalizedImdbId, null)
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * Indicator rows shared by the dialog picker and the Android floating overlay panel, so both
+ * surfaces offer exactly the same states, descriptions and clear action.
+ */@Composable
+internal fun ParentsGuideIndicatorPickerContent(
+    current: ParentsGuideCompatibility?,
+    onSelect: (ParentsGuideCompatibility) -> Unit,
+    onClear: () -> Unit,
+) {
+    ParentsGuideCompatibility.entries.forEach { state ->
+        DialogOption(
+            text = parentsGuideCompatibilityLabel(state),
+            description = parentsGuideCompatibilityDescription(state),
+            selected = current == state,
+            onClick = { onSelect(state) },
+            leading = {
+                ParentsGuideCompatibilityIcon(
+                    state = state,
+                    contentDescription = null,
+                    iconSize = 20.dp,
+                )
+            },
+        )
+    }
+    if (current != null) {
+        DialogOption(
+            text = stringResource(Res.string.parents_guide_indicator_clear),
+            selected = false,
+            onClick = onClear,
+            role = Role.Button,
+            leading = {
+                Icon(
+                    imageVector = Icons.Rounded.Edit,
+                    contentDescription = null,
+                    tint = MaterialTheme.nuvio.colors.textMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        )
     }
 }
 

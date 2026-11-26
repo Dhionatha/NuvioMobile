@@ -30,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +48,7 @@ import com.nuvio.app.core.ui.nuvioHorizontalScrollBleed
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.formatMetaReleaseLineForDetails
 import com.nuvio.app.features.details.imdbParentsGuideUrl
@@ -87,6 +90,7 @@ fun DetailMetaInfo(
     isMdbListActive: Boolean = false,
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
+    parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
 ) {
     Column(
         modifier = modifier
@@ -104,6 +108,7 @@ fun DetailMetaInfo(
             enabled = showParentsGuide,
         )
         val titleImdbId = remember(meta) { meta.imdbTitleId() }
+        var showIndicatorPicker by remember(titleImdbId) { mutableStateOf(false) }
         val linkedRatings = rememberLinkedExternalRatings(meta)
         val validImdbRating = meta.imdbRating
             ?.takeIf { showOverallRatings && !isMdbListActive }
@@ -144,14 +149,31 @@ fun DetailMetaInfo(
                     DetailHeroMetaBadge(text = badge)
                 }
                 parentsGuideClick?.let { click ->
+                    val indicatorOnButton =
+                        parentsGuideIndicatorPlacement == ParentsGuideIndicatorPlacement.ON_BUTTON
                     ImdbParentsGuideBadge(
                         label = stringResource(Res.string.details_parents_guide_button),
                         contentDescription = stringResource(Res.string.details_parents_guide),
                         onClick = click,
+                        indicator = if (indicatorOnButton) parentsGuideIndicator else null,
+                        onLongClick = if (indicatorOnButton && titleImdbId != null) {
+                            { showIndicatorPicker = true }
+                        } else {
+                            null
+                        },
                     )
-                    ParentsGuideIndicatorButton(
+                    if (!indicatorOnButton) {
+                        ParentsGuideIndicatorButton(
+                            imdbId = titleImdbId,
+                            indicator = parentsGuideIndicator,
+                        )
+                    }
+                }
+                if (showIndicatorPicker) {
+                    ParentsGuideIndicatorPicker(
                         imdbId = titleImdbId,
                         indicator = parentsGuideIndicator,
+                        onDismiss = { showIndicatorPicker = false },
                     )
                 }
                 if (validImdbRating != null) {
