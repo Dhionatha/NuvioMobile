@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.nuvio.app.features.details.ParentsGuideCompatibility
+import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.home_view_all
 import nuvio.composeapp.generated.resources.poster_logo_content_description
@@ -131,6 +133,7 @@ fun NuvioPosterCard(
     bottomLeftLogoUrl: String? = null,
     bottomLeftText: String? = null,
     isWatched: Boolean = false,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -244,6 +247,25 @@ fun NuvioPosterCard(
             }
 
             NuvioPosterWatchedOverlay(isWatched = isWatched)
+
+            parentsGuideIndicator?.let { indicator ->
+                val hasBottomLeftOverlay = !bottomLeftLogoUrl.isNullOrBlank() ||
+                    !bottomLeftText.isNullOrBlank()
+                ParentsGuideArtworkBadge(
+                    indicator = indicator,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(
+                            start = NuvioTokens.Space.s10,
+                            end = NuvioTokens.Space.s10,
+                            bottom = if (hasBottomLeftOverlay) {
+                                NuvioTokens.Space.s48
+                            } else {
+                                NuvioTokens.Space.s10
+                            },
+                        ),
+                )
+            }
         }
         if (shouldShowTitleBelow) {
             Text(

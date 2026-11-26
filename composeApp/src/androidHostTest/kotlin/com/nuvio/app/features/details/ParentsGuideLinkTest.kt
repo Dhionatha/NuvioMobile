@@ -183,9 +183,9 @@ class ParentsGuideLinkTest {
         }
 
         // Default placement: the state icon lives inside the badge and no chip sits next to it.
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Inappropriate", useUnmergedTree = true)
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Content indicator, Inappropriate", useUnmergedTree = true)
             .assertDoesNotExist()
     }
 
@@ -201,13 +201,13 @@ class ParentsGuideLinkTest {
             }
         }
 
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Inappropriate", useUnmergedTree = true)
             .assertIsDisplayed()
             .performTouchInput { longClick() }
 
-        compose.onNodeWithText("Compatibility indicator", useUnmergedTree = true).assertIsDisplayed()
-        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
-        compose.onNodeWithText("Identified").assertIsDisplayed()
+        compose.onNodeWithText("Content indicator", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Safe").assertIsDisplayed()
+        compose.onNodeWithText("Inappropriate").assertIsDisplayed()
     }
 
     @Test
@@ -225,13 +225,13 @@ class ParentsGuideLinkTest {
 
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Inappropriate", useUnmergedTree = true)
             .assertDoesNotExist()
-        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Content indicator, Inappropriate", useUnmergedTree = true)
             .assertIsDisplayed()
             .performClick()
 
-        compose.onNodeWithText("No incompatibility").assertIsDisplayed()
+        compose.onNodeWithText("Safe").assertIsDisplayed()
     }
 
     @Test
@@ -260,7 +260,7 @@ class ParentsGuideLinkTest {
 
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Compatibility indicator, Identified", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Content indicator, Inappropriate", useUnmergedTree = true)
             .assertIsDisplayed()
     }
 
@@ -277,9 +277,9 @@ class ParentsGuideLinkTest {
 
         compose.onNodeWithContentDescription("Open IMDb Parents Guide", useUnmergedTree = true)
             .assertIsDisplayed()
-        compose.onNodeWithContentDescription("Compatibility indicator", useUnmergedTree = true)
+        compose.onNodeWithContentDescription("Content indicator", useUnmergedTree = true)
             .assertDoesNotExist()
-        compose.onNodeWithContentDescription("Compatibility indicator, Identified")
+        compose.onNodeWithContentDescription("Content indicator, Inappropriate")
             .assertDoesNotExist()
     }
 }

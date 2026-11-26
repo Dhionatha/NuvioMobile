@@ -6,12 +6,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,6 +111,8 @@ class PosterZoomOverlayAction(
         PosterZoomOverlayExitAnimation.COLLAPSE
     },
     val onSelected: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,
+    val trailingContent: (@Composable RowScope.() -> Unit)? = null,
 )
 
 private enum class PosterZoomPhase {
@@ -497,10 +501,19 @@ private fun PosterZoomMenuRow(
 ) {
     val tokens = MaterialTheme.nuvio
     val contentColor = if (action.isDestructive) tokens.colors.danger else tokens.colors.textPrimary
+    val clickModifier = if (action.onLongClick != null) {
+        Modifier.combinedClickable(
+            enabled = enabled,
+            onClick = onSelected,
+            onLongClick = action.onLongClick,
+        )
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onSelected)
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onSelected)
+            .then(clickModifier)
             .padding(horizontal = NuvioTokens.Space.s18, vertical = NuvioTokens.Space.s16),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         verticalAlignment = Alignment.CenterVertically,
@@ -520,6 +533,7 @@ private fun PosterZoomMenuRow(
             tint = contentColor,
             modifier = Modifier.size(NuvioTokens.Icon.md),
         )
+        action.trailingContent?.invoke(this)
     }
 }
 

@@ -66,6 +66,13 @@ object ParentsGuideIndicatorRepository {
     private val _uiState = MutableStateFlow(ParentsGuideIndicatorUiState())
     val uiState: StateFlow<ParentsGuideIndicatorUiState> = _uiState.asStateFlow()
 
+    /**
+     * The active indicator map on its own, for artwork that only needs the choices and should
+     * not recompose whenever the scope, placement or floating-button setting changes.
+     */
+    private val _indicators = MutableStateFlow<Map<String, ParentsGuideCompatibility>>(emptyMap())
+    val indicators: StateFlow<Map<String, ParentsGuideCompatibility>> = _indicators.asStateFlow()
+
     fun ensureLoaded() {
         if (hasLoaded) return
         hasLoaded = true
@@ -84,6 +91,7 @@ object ParentsGuideIndicatorRepository {
         globalIndicators = emptyMap()
         profileIndicators = emptyMap()
         scope = ParentsGuideIndicatorScope.PROFILE
+        _indicators.value = emptyMap()
         _uiState.value = ParentsGuideIndicatorUiState()
         ensureLoaded()
     }
@@ -140,9 +148,11 @@ object ParentsGuideIndicatorRepository {
     }
 
     private fun publish() {
+        val active = activeIndicators()
+        _indicators.value = active
         _uiState.value = ParentsGuideIndicatorUiState(
             scope = scope,
-            indicators = activeIndicators(),
+            indicators = active,
             placement = placement,
             floatingButton = floatingButton,
         )

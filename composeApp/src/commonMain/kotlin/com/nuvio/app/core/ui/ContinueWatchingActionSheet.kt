@@ -20,7 +20,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +36,10 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
+import com.nuvio.app.features.details.components.ParentsGuideIndicatorPicker
+import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
@@ -52,6 +61,7 @@ fun NuvioContinueWatchingActionSheet(
     onOpenDetails: () -> Unit,
     onStartFromBeginning: (() -> Unit)? = null,
     onOpenParentsGuide: (() -> Unit)? = null,
+    parentsGuideImdbId: String? = null,
     onPlayManually: (() -> Unit)? = null,
     onMarkWatched: (() -> Unit)? = null,
     onRemove: () -> Unit,
@@ -60,6 +70,7 @@ fun NuvioContinueWatchingActionSheet(
     val tokens = MaterialTheme.nuvio
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
+    val guideIndicatorState by ParentsGuideIndicatorRepository.uiState.collectAsState()
 
     fun dismissAfter(action: () -> Unit) {
         action()
@@ -91,11 +102,38 @@ fun NuvioContinueWatchingActionSheet(
                 )
             }
             if (onOpenParentsGuide != null) {
+                val guideIndicator = parentsGuideImdbId?.let { guideIndicatorState.indicators[it] }
+                var showGuideIndicatorPicker by remember(parentsGuideImdbId) {
+                    mutableStateOf(false)
+                }
                 NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.FamilyRestroom,
                     title = stringResource(Res.string.details_parents_guide_button),
                     onClick = { dismissAfter(onOpenParentsGuide) },
+                    onLongClick = if (parentsGuideImdbId != null) {
+                        { showGuideIndicatorPicker = true }
+                    } else {
+                        null
+                    },
+                    trailingContent = if (guideIndicator != null) {
+                        {
+                            ParentsGuideCompatibilityIcon(
+                                state = guideIndicator,
+                                contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                iconSize = 20.dp,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
+                if (showGuideIndicatorPicker && parentsGuideImdbId != null) {
+                    ParentsGuideIndicatorPicker(
+                        imdbId = parentsGuideImdbId,
+                        indicator = guideIndicator,
+                        onDismiss = { showGuideIndicatorPicker = false },
+                    )
+                }
             }
             if (showManualPlayOption && onPlayManually != null) {
                 NuvioBottomSheetActionRow(

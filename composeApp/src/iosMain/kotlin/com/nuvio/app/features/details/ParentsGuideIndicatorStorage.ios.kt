@@ -8,6 +8,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val placementKey = "parents_guide_indicator_placement"
     private const val floatingButtonKey = "parents_guide_indicator_floating"
     private const val payloadKey = "parents_guide_indicators"
+    private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
 
     actual fun loadScope(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(scopeKey)
@@ -45,5 +46,12 @@ internal actual object ParentsGuideIndicatorStorage {
             payload,
             forKey = ProfileScopedKey.of(payloadKey),
         )
+    }
+
+    actual fun loadEpisodeImdbIdsPayload(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(episodeImdbIdsKey)
+
+    actual fun saveEpisodeImdbIdsPayload(payload: String) {
+        NSUserDefaults.standardUserDefaults.setObject(payload, forKey = episodeImdbIdsKey)
     }
 }
