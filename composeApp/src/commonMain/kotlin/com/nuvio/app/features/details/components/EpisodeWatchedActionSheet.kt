@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingRatingState
 import kotlinx.coroutines.launch
@@ -68,11 +70,13 @@ fun EpisodeWatchedActionSheet(
     showPlayManually: Boolean = false,
     onPlayManually: (() -> Unit)? = null,
     onOpenParentsGuide: (() -> Unit)? = null,
+    parentsGuideImdbId: String? = null,
     ratingMedia: TrackingMediaReference? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
     val ratingState = ratingMedia?.let { rememberRatingState(it).value } ?: TrackingRatingState()
+    val guideIndicatorState by ParentsGuideIndicatorRepository.uiState.collectAsState()
     var showRating by remember { mutableStateOf(false) }
     val dismiss: () -> Unit = {
         coroutineScope.launch {
@@ -173,6 +177,10 @@ fun EpisodeWatchedActionSheet(
                             )
                         }
                         if (onOpenParentsGuide != null) {
+                            val guideIndicator = parentsGuideImdbId?.let { guideIndicatorState.indicators[it] }
+                            var showGuideIndicatorPicker by remember(parentsGuideImdbId) {
+                                mutableStateOf(false)
+                            }
                             NuvioBottomSheetActionRow(
                                 icon = Icons.Rounded.FamilyRestroom,
                                 title = stringResource(Res.string.details_parents_guide_button),
@@ -180,7 +188,30 @@ fun EpisodeWatchedActionSheet(
                                     onOpenParentsGuide()
                                     dismiss()
                                 },
+                                onLongClick = if (parentsGuideImdbId != null) {
+                                    { showGuideIndicatorPicker = true }
+                                } else {
+                                    null
+                                },
+                                trailingContent = if (guideIndicator != null) {
+                                    {
+                                        ParentsGuideCompatibilityIcon(
+                                            state = guideIndicator,
+                                            contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                            iconSize = 20.dp,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                             )
+                            if (showGuideIndicatorPicker && parentsGuideImdbId != null) {
+                                ParentsGuideIndicatorPicker(
+                                    imdbId = parentsGuideImdbId,
+                                    indicator = guideIndicator,
+                                    onDismiss = { showGuideIndicatorPicker = false },
+                                )
+                            }
                         }
                         if (showPlayManually && onPlayManually != null) {
                             NuvioBottomSheetActionRow(

@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
@@ -105,7 +106,11 @@ import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.collection.CollectionSyncService
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.EpisodeGuideImdbIds
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
+import com.nuvio.app.features.details.components.ParentsGuideIndicatorPicker
+import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
 import com.nuvio.app.features.details.imdbParentsGuideUrl
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
@@ -304,6 +309,47 @@ internal fun MainAppContent(
         var selectedContinueWatchingForActions by remember { mutableStateOf<ContinueWatchingItem?>(null) }
         var selectedContinueWatchingZoomAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
         var episodeGuideUnavailableKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+        var showContinueWatchingGuideIndicatorPicker by remember { mutableStateOf(false) }
+        val parentsGuideIndicators by ParentsGuideIndicatorRepository.uiState.collectAsStateWithLifecycle()
+        // Collect the episode id cache so the Parents Guide button updates as soon as an id lands.
+        val episodeGuideImdbIds by remember {
+            EpisodeGuideImdbIds.ensureLoaded()
+            EpisodeGuideImdbIds.ids
+        }.collectAsStateWithLifecycle()
+        // Continue-watching entries point at episodes, whose own IMDb id only TMDB knows, so
+        // resolve it in the background while the sheet or zoom menu is open. The indicator then
+        // rides on the Parents Guide button; the resolved id is cached on disk so the button and
+        // the artwork badge survive an app restart.
+        LaunchedEffect(selectedContinueWatchingForActions) {
+            val item = selectedContinueWatchingForActions ?: return@LaunchedEffect
+            val season = item.seasonNumber ?: return@LaunchedEffect
+            val episode = item.episodeNumber ?: return@LaunchedEffect
+            val key = EpisodeGuideImdbIds.key(item.parentMetaId, season, episode)
+            if (EpisodeGuideImdbIds.get(key) != null) return@LaunchedEffect
+            if (continueWatchingParentsGuideKey(item, season, episode) in episodeGuideUnavailableKeys) {
+                return@LaunchedEffect
+            }
+            val resolution = TmdbService.resolveEpisodeImdbId(
+                seriesVideoId = item.parentMetaId,
+                mediaType = item.parentMetaType,
+                fallbackImdbId = null,
+                seasonNumber = season,
+                episodeNumber = episode,
+                expectedTitle = item.episodeTitle,
+                expectedAirDate = item.released,
+                language = TmdbSettingsRepository.snapshot().language,
+            )
+            if (resolution is EpisodeGuideResolution.Available) {
+                EpisodeGuideImdbIds.put(key, resolution.imdbId)
+            }
+        }
+        fun continueWatchingGuideImdbIdFor(item: ContinueWatchingItem): String? {
+            val season = item.seasonNumber ?: return null
+            val episode = item.episodeNumber ?: return null
+            return episodeGuideImdbIds[
+                EpisodeGuideImdbIds.key(item.parentMetaId, season, episode),
+            ]
+        }
         val libraryDisintegrationRequests = remember { DisintegrationRequestController<String>() }
         val continueWatchingDisintegrationRequests = remember { DisintegrationRequestController<String>() }
         var requestedSettingsPageName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -932,8 +978,15 @@ internal fun MainAppContent(
                         language = TmdbSettingsRepository.snapshot().language,
                     )
                 ) {
-                    is EpisodeGuideResolution.Available ->
+                    is EpisodeGuideResolution.Available -> {
+                        // Cache the episode id so the indicator and the artwork badge survive a
+                        // restart without resolving it again.
+                        EpisodeGuideImdbIds.put(
+                            key = EpisodeGuideImdbIds.key(item.parentMetaId, season, episode),
+                            imdbId = resolution.imdbId,
+                        )
                         imdbParentsGuideUrl(resolution.imdbId)?.let { openExternalStreamUrl(it) }
+                    }
 
                     EpisodeGuideResolution.Unavailable -> {
                         episodeGuideUnavailableKeys =
@@ -1990,11 +2043,29 @@ internal fun MainAppContent(
                                     )
                                 }
                                 if (canOpenContinueWatchingParentsGuide(item)) {
+                                    val guideImdbId = continueWatchingGuideImdbIdFor(item)
+                                    val guideIndicator = guideImdbId?.let { parentsGuideIndicators.indicators[it] }
                                     add(
                                         PosterZoomOverlayAction(
                                             icon = Icons.Rounded.FamilyRestroom,
                                             label = stringResource(Res.string.details_parents_guide_button),
                                             onSelected = { openContinueWatchingParentsGuide(item) },
+                                            onLongClick = if (guideImdbId != null) {
+                                                { showContinueWatchingGuideIndicatorPicker = true }
+                                            } else {
+                                                null
+                                            },
+                                            trailingContent = if (guideIndicator != null) {
+                                                {
+                                                    ParentsGuideCompatibilityIcon(
+                                                        state = guideIndicator,
+                                                        contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                                        iconSize = 20.dp,
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
                                         ),
                                     )
                                 }
@@ -2049,7 +2120,10 @@ internal fun MainAppContent(
                 showManualPlayOption = streamAutoPlayEnabled &&
                     selectedContinueWatchingForActions?.let(::canSelectContinueWatchingStreams) == true,
                 showDetailsOption = selectedContinueWatchingForActions?.isCloudLibraryContinueWatchingItem() != true,
-                onDismiss = { selectedContinueWatchingForActions = null },
+                onDismiss = {
+                    selectedContinueWatchingForActions = null
+                    showContinueWatchingGuideIndicatorPicker = false
+                },
                 onOpenDetails = {
                     selectedContinueWatchingForActions?.let { item ->
                         navController.navigate(
@@ -2067,6 +2141,8 @@ internal fun MainAppContent(
                 onOpenParentsGuide = selectedContinueWatchingForActions
                     ?.takeIf(::canOpenContinueWatchingParentsGuide)
                     ?.let { item -> { openContinueWatchingParentsGuide(item) } },
+                parentsGuideImdbId = selectedContinueWatchingForActions
+                    ?.let(::continueWatchingGuideImdbIdFor),
                 onPlayManually = selectedContinueWatchingForActions
                     ?.let { item -> { onContinueWatchingPlayManually(item) } },
                 onMarkWatched = selectedContinueWatchingForActions
@@ -2076,6 +2152,16 @@ internal fun MainAppContent(
                     selectedContinueWatchingForActions?.let(onContinueWatchingRemove)
                 },
             )
+
+            if (showContinueWatchingGuideIndicatorPicker) {
+                val guideItem = selectedContinueWatchingForActions
+                val guideImdbId = guideItem?.let(::continueWatchingGuideImdbIdFor)
+                ParentsGuideIndicatorPicker(
+                    imdbId = guideImdbId,
+                    indicator = guideImdbId?.let { parentsGuideIndicators.indicators[it] },
+                    onDismiss = { showContinueWatchingGuideIndicatorPicker = false },
+                )
+            }
 
             TrackingListPickerDialog(
                 visible = showLibraryListPicker,

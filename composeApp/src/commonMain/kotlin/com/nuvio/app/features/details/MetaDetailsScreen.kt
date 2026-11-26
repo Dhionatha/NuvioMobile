@@ -120,6 +120,10 @@ import com.nuvio.app.features.details.components.DetailSeriesListHeader
 import com.nuvio.app.features.details.components.DetailTrailersSection
 import com.nuvio.app.features.details.components.DetailWatchProvidersSection
 import com.nuvio.app.features.details.components.EpisodeWatchedActionSheet
+import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
+import com.nuvio.app.features.details.components.ParentsGuideIndicatorPicker
+import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
+import com.nuvio.app.features.details.components.rememberEpisodeGuideIndicators
 import com.nuvio.app.features.details.components.RatingSheet
 import com.nuvio.app.features.details.components.formatRating
 import com.nuvio.app.features.details.components.ratingReference
@@ -217,6 +221,16 @@ fun MetaDetailsScreen(
     val uiState by MetaDetailsRepository.uiState.collectAsStateWithLifecycle()
     val displayedMeta = uiState.meta?.takeIf { it.type == type && it.id == id }
         ?: MetaDetailsRepository.peek(type, id)
+    // Episode content indicators are keyed by the episode's own IMDb id, which is only known
+    // after TMDB resolved it once. Only evaluated episodes end up in this map.
+    val episodeGuideIndicators = displayedMeta?.let { guideMeta ->
+        rememberEpisodeGuideIndicators(guideMeta)
+    } ?: emptyMap()
+    // Collect the cache so the Parents Guide button updates as soon as an episode id lands.
+    val episodeGuideImdbIds by remember {
+        EpisodeGuideImdbIds.ensureLoaded()
+        EpisodeGuideImdbIds.ids
+    }.collectAsStateWithLifecycle()
     val metaScreenSettingsUiState by remember {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.uiState
@@ -262,6 +276,7 @@ fun MetaDetailsScreen(
     var observedOfflineState by remember(type, id) { mutableStateOf(false) }
     var selectedEpisodeForActions by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     var selectedEpisodeZoomAnchor by remember(type, id) { mutableStateOf<PosterZoomAnchor?>(null) }
+    var showEpisodeGuideIndicatorPicker by remember(type, id) { mutableStateOf(false) }
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     val episodeOverlayHazeState = rememberHazeState()
     var selectedSeasonForActions by remember(type, id) { mutableStateOf<Int?>(null) }
@@ -305,9 +320,16 @@ fun MetaDetailsScreen(
                         language = tmdbSettingsUiState.language,
                     )
                 ) {
-                    is EpisodeGuideResolution.Available ->
+                    is EpisodeGuideResolution.Available -> {
+                        // Cache the episode id so the indicator and the artwork badge survive a
+                        // restart without resolving it again.
+                        EpisodeGuideImdbIds.put(
+                            key = EpisodeGuideImdbIds.key(guideMeta.id, season, episodeNumber),
+                            imdbId = resolution.imdbId,
+                        )
                         imdbParentsGuideUrl(resolution.imdbId)
                             ?.let { guideUrl -> openExternalUrl(guideUrl) }
+                    }
 
                     EpisodeGuideResolution.Unavailable -> {
                         episodeGuideUnavailableKeys =
@@ -326,6 +348,40 @@ fun MetaDetailsScreen(
         val episodeNumber = episode.episode ?: return false
         return episodeParentsGuideEnabled &&
             episodeGuideKey(season, episodeNumber) !in episodeGuideUnavailableKeys
+    }
+    fun episodeGuideImdbIdFor(episode: MetaVideo): String? {
+        val season = episode.season ?: return null
+        val episodeNumber = episode.episode ?: return null
+        val guideMeta = displayedMeta ?: return null
+        return episodeGuideImdbIds[
+            EpisodeGuideImdbIds.key(guideMeta.id, season, episodeNumber),
+        ]
+    }
+    // Episodes carry their own IMDb id, which only TMDB can provide, so resolve it in the
+    // background as soon as an episode sheet or zoom menu opens. The content indicator appears
+    // on the Parents Guide button as soon as the id lands; failed lookups are cached by
+    // TmdbService, so this never hammers the API.
+    LaunchedEffect(selectedEpisodeForActions, displayedMeta) {
+        val episode = selectedEpisodeForActions ?: return@LaunchedEffect
+        val guideMeta = displayedMeta ?: return@LaunchedEffect
+        val season = episode.season ?: return@LaunchedEffect
+        val episodeNumber = episode.episode ?: return@LaunchedEffect
+        val cacheKey = EpisodeGuideImdbIds.key(guideMeta.id, season, episodeNumber)
+        if (EpisodeGuideImdbIds.get(cacheKey) != null) return@LaunchedEffect
+        if (episodeGuideKey(season, episodeNumber) in episodeGuideUnavailableKeys) return@LaunchedEffect
+        val resolution = TmdbService.resolveEpisodeImdbId(
+            seriesVideoId = guideMeta.id,
+            mediaType = guideMeta.type,
+            fallbackImdbId = guideMeta.imdbId,
+            seasonNumber = season,
+            episodeNumber = episodeNumber,
+            expectedTitle = episode.title,
+            expectedAirDate = episode.released,
+            language = tmdbSettingsUiState.language,
+        )
+        if (resolution is EpisodeGuideResolution.Available) {
+            EpisodeGuideImdbIds.put(cacheKey, resolution.imdbId)
+        }
     }
     var showLibraryListPicker by remember(type, id) { mutableStateOf(false) }
     var pickerTabs by remember(type, id) { mutableStateOf<List<TrackingLibraryTab>>(emptyList()) }
@@ -1331,6 +1387,7 @@ fun MetaDetailsScreen(
                                         commentsPageCount = commentsPageCount,
                                         commentsError = commentsError,
                                         episodeImdbRatings = episodeImdbRatings,
+                                        episodeGuideIndicators = episodeGuideIndicators,
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
@@ -1521,6 +1578,7 @@ fun MetaDetailsScreen(
                                 } else {
                                     null
                                 },
+                                parentsGuideImdbId = episodeGuideImdbIdFor(selectedEpisode),
                                 ratingMedia = remember(meta, selectedEpisode) { meta.ratingReference(selectedEpisode) },
                             )
                         }
@@ -1730,6 +1788,7 @@ fun MetaDetailsScreen(
         val meta = displayedMeta
         val selectedEpisode = selectedEpisodeForActions
         val zoomAnchor = selectedEpisodeZoomAnchor
+        val parentsGuideIndicators by ParentsGuideIndicatorRepository.uiState.collectAsStateWithLifecycle()
         if (meta != null && selectedEpisode != null && zoomAnchor != null) {
             val todayIsoDate = CurrentDateProvider.todayIsoDate()
             val isSelectedEpisodeWatched = remember(meta, selectedEpisode, watchedUiState.watchedKeys, progressByVideoId) {
@@ -1851,11 +1910,29 @@ fun MetaDetailsScreen(
                         )
                     }
                     if (canOpenEpisodeParentsGuide(selectedEpisode)) {
+                        val guideImdbId = episodeGuideImdbIdFor(selectedEpisode)
+                        val guideIndicator = guideImdbId?.let { parentsGuideIndicators.indicators[it] }
                         add(
                             PosterZoomOverlayAction(
                                 icon = Icons.Rounded.FamilyRestroom,
                                 label = stringResource(Res.string.details_parents_guide_button),
                                 onSelected = { openEpisodeParentsGuide(meta, selectedEpisode) },
+                                onLongClick = if (guideImdbId != null) {
+                                    { showEpisodeGuideIndicatorPicker = true }
+                                } else {
+                                    null
+                                },
+                                trailingContent = if (guideIndicator != null) {
+                                    {
+                                        ParentsGuideCompatibilityIcon(
+                                            state = guideIndicator,
+                                            contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                            iconSize = 20.dp,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                             ),
                         )
                     }
@@ -1903,8 +1980,17 @@ fun MetaDetailsScreen(
                 onDismissed = {
                     selectedEpisodeForActions = null
                     selectedEpisodeZoomAnchor = null
+                    showEpisodeGuideIndicatorPicker = false
                 },
             )
+            if (showEpisodeGuideIndicatorPicker) {
+                ParentsGuideIndicatorPicker(
+                    imdbId = episodeGuideImdbIdFor(selectedEpisode),
+                    indicator = episodeGuideImdbIdFor(selectedEpisode)
+                        ?.let { parentsGuideIndicators.indicators[it] },
+                    onDismiss = { showEpisodeGuideIndicatorPicker = false },
+                )
+            }
         }
 
         val ratedEpisode = episodeToRate
@@ -2090,6 +2176,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    episodeGuideIndicators: Map<Pair<Int, Int>, ParentsGuideCompatibility>,
     episodeListGroupedEpisodes: Map<Int, List<MetaVideo>>,
     episodeListSeasons: List<Int>,
     episodeListCurrentSeason: Int?,
@@ -2178,6 +2265,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     commentsPageCount = commentsPageCount,
                     commentsError = commentsError,
                     episodeImdbRatings = episodeImdbRatings,
+                    episodeGuideIndicators = episodeGuideIndicators,
                     onRetryComments = onRetryComments,
                     onLoadMoreComments = onLoadMoreComments,
                     onCommentClick = onCommentClick,
@@ -2246,6 +2334,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     watchedKeys = watchedKeys,
                     episodeRatings = episodeImdbRatings,
                     episodeRatingsVisibility = settings.episodeRatingsVisibility,
+                    episodeGuideIndicators = episodeGuideIndicators,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                     onEpisodeClick = onEpisodeClick,
                     onEpisodeLongPress = onEpisodeLongPress,
@@ -2411,6 +2500,7 @@ private fun ConfiguredMetaSections(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    episodeGuideIndicators: Map<Pair<Int, Int>, ParentsGuideCompatibility>,
     onRetryComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
     onCommentClick: (TraktCommentReview) -> Unit,
@@ -2545,6 +2635,7 @@ private fun ConfiguredMetaSections(
                         watchedKeys = watchedKeys,
                         episodeRatings = episodeImdbRatings,
                         episodeRatingsVisibility = settings.episodeRatingsVisibility,
+                        episodeGuideIndicators = episodeGuideIndicators,
                         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                         onEpisodeClick = onEpisodeClick,
                         onEpisodeLongPress = onEpisodeLongPress,

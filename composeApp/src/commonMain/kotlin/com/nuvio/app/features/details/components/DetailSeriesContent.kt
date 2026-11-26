@@ -75,6 +75,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.EpisodeRatingsVisibility
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.SeasonViewMode
 import com.nuvio.app.features.details.SeasonViewModeStorage
 import com.nuvio.app.features.details.formatRuntimeFromMinutes
@@ -108,6 +109,7 @@ fun DetailSeriesContent(
     watchedKeys: Set<String> = emptySet(),
     episodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
     episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL,
+    episodeGuideIndicators: Map<Pair<Int, Int>, ParentsGuideCompatibility> = emptyMap(),
     blurUnwatchedEpisodes: Boolean = false,
     onEpisodeClick: ((MetaVideo) -> Unit)? = null,
     onEpisodeLongPress: ((MetaVideo) -> Unit)? = null,
@@ -228,6 +230,7 @@ fun DetailSeriesContent(
                             progressByVideoId = progressByVideoId,
                             episodeRatings = episodeRatings,
                             episodeRatingsVisibility = episodeRatingsVisibility,
+                            episodeGuideIndicators = episodeGuideIndicators,
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                             preferredEpisodeNumber = preferredEpisodeNumberForSeason(
                                 displayedSeasonNumber = seasonForContent,
@@ -253,6 +256,8 @@ fun DetailSeriesContent(
                                     fallbackImage = meta.background ?: meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
                                     imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+                                    parentsGuideIndicator = episode.seasonEpisodeKey()
+                                        ?.let { episodeGuideIndicators[it] },
                                     isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                                         WatchingState.isEpisodeWatched(
                                             watchedKeys = watchedKeys,
@@ -320,6 +325,7 @@ internal fun DetailSeriesListEpisode(
     watchedKeys: Set<String>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
+    episodeGuideIndicators: Map<Pair<Int, Int>, ParentsGuideCompatibility> = emptyMap(),
     blurUnwatchedEpisodes: Boolean,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
@@ -338,6 +344,8 @@ internal fun DetailSeriesListEpisode(
             fallbackImage = meta.background ?: meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
             imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+            parentsGuideIndicator = episode.seasonEpisodeKey()
+                ?.let { episodeGuideIndicators[it] },
             isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                 WatchingState.isEpisodeWatched(
                     watchedKeys = watchedKeys,
@@ -709,6 +717,7 @@ private fun EpisodeHorizontalRow(
     progressByVideoId: Map<String, WatchProgressEntry>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
+    episodeGuideIndicators: Map<Pair<Int, Int>, ParentsGuideCompatibility>,
     blurUnwatchedEpisodes: Boolean,
     preferredEpisodeNumber: Int? = null,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
@@ -760,6 +769,8 @@ private fun EpisodeHorizontalRow(
                 fallbackImage = fallbackImage,
                 progressEntry = progressByVideoId[episodeVideoId],
                 imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+                parentsGuideIndicator = episode.seasonEpisodeKey()
+                    ?.let { episodeGuideIndicators[it] },
                 isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                     WatchingState.isEpisodeWatched(
                         watchedKeys = watchedKeys,
@@ -784,6 +795,7 @@ private fun EpisodeHorizontalCard(
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
@@ -913,7 +925,7 @@ private fun EpisodeHorizontalCard(
                 )
             }
 
-            if (runtimeLabel != null || ratingLabel != null || formattedDate != null) {
+            if (runtimeLabel != null || ratingLabel != null || formattedDate != null || parentsGuideIndicator != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -933,6 +945,12 @@ private fun EpisodeHorizontalCard(
                             logoWidth = metrics.imdbLogoWidth,
                             logoHeight = metrics.imdbLogoHeight,
                             textSize = metrics.metaTextSize,
+                        )
+                    }
+                    parentsGuideIndicator?.let { indicator ->
+                        ParentsGuideArtworkBadge(
+                            indicator = indicator,
+                            iconSize = 12.dp,
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))
@@ -1177,6 +1195,7 @@ private fun EpisodeListCard(
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
+    parentsGuideIndicator: ParentsGuideCompatibility? = null,
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
@@ -1298,7 +1317,7 @@ private fun EpisodeListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                if (formattedDate != null || ratingLabel != null) {
+                if (formattedDate != null || ratingLabel != null || parentsGuideIndicator != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1321,6 +1340,12 @@ private fun EpisodeListCard(
                                 logoWidth = 24.dp,
                                 logoHeight = 12.dp,
                                 textSize = sizing.metaTextSize,
+                            )
+                        }
+                        parentsGuideIndicator?.let { indicator ->
+                            ParentsGuideArtworkBadge(
+                                indicator = indicator,
+                                iconSize = 12.dp,
                             )
                         }
                     }
