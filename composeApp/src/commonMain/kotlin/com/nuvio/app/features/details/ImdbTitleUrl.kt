@@ -36,9 +36,13 @@ internal fun MetaDetails.imdbTitleId(): String? =
         .firstOrNull()
 
 /**
- * Resolved IMDb title id for a catalog preview, or `null` when its content id is not an IMDb id.
+ * Resolved IMDb title id for a catalog preview (explicit id first, `tt...` content id second), or
+ * `null` when neither is an IMDb id.
  *
- * Catalog ids follow the Stremio convention, where an IMDb title shows up as `tt...`.
+ * Catalog ids follow the Stremio convention, where an IMDb title shows up as `tt...`; addons that
+ * report a TMDB-style id can still provide the IMDb id explicitly.
  */
 internal fun MetaPreview.imdbTitleId(): String? =
-    ImdbTitleIdPattern.find(id)?.value
+    sequenceOf(imdbId, id)
+        .mapNotNull { candidate -> candidate?.let { ImdbTitleIdPattern.find(it)?.value } }
+        .firstOrNull()

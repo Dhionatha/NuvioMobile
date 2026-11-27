@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -277,6 +278,12 @@ fun MetaDetailsScreen(
     var selectedEpisodeForActions by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     var selectedEpisodeZoomAnchor by remember(type, id) { mutableStateOf<PosterZoomAnchor?>(null) }
     var showEpisodeGuideIndicatorPicker by remember(type, id) { mutableStateOf(false) }
+    var episodeGuidePickerResolving by remember(type, id) { mutableStateOf(false) }
+    // The indicator picker only belongs to the episode currently on screen; switching or
+    // closing the sheet/menu must not leave a stale "open the picker" request behind.
+    LaunchedEffect(selectedEpisodeForActions) {
+        showEpisodeGuideIndicatorPicker = false
+    }
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     val episodeOverlayHazeState = rememberHazeState()
     var selectedSeasonForActions by remember(type, id) { mutableStateOf<Int?>(null) }
@@ -356,6 +363,64 @@ fun MetaDetailsScreen(
         return episodeGuideImdbIds[
             EpisodeGuideImdbIds.key(guideMeta.id, season, episodeNumber),
         ]
+    }
+    /**
+     * Long-press on a Parents Guide row: choose the content indicator for this episode.
+     *
+     * A cached IMDb id opens the picker right away; otherwise the id is resolved through TMDB
+     * first (the row shows a spinner while that runs) and the picker opens when it lands.
+     * Episodes without a guide get the unavailable toast instead.
+     */
+    val requestEpisodeGuideIndicatorPicker: (MetaVideo) -> Unit = { episode ->
+        val guideMeta = displayedMeta
+        val season = episode.season
+        val episodeNumber = episode.episode
+        if (
+            guideMeta != null && season != null && episodeNumber != null &&
+            !episodeGuidePickerResolving
+        ) {
+            val cacheKey = EpisodeGuideImdbIds.key(guideMeta.id, season, episodeNumber)
+            if (EpisodeGuideImdbIds.get(cacheKey) != null) {
+                showEpisodeGuideIndicatorPicker = true
+            } else {
+                detailsScope.launch {
+                    episodeGuidePickerResolving = true
+                    try {
+                        when (
+                            val resolution = TmdbService.resolveEpisodeImdbId(
+                                seriesVideoId = guideMeta.id,
+                                mediaType = guideMeta.type,
+                                fallbackImdbId = guideMeta.imdbId,
+                                seasonNumber = season,
+                                episodeNumber = episodeNumber,
+                                expectedTitle = episode.title,
+                                expectedAirDate = episode.released,
+                                language = tmdbSettingsUiState.language,
+                            )
+                        ) {
+                            is EpisodeGuideResolution.Available -> {
+                                // Cache the id so later long-presses open the picker instantly.
+                                EpisodeGuideImdbIds.put(cacheKey, resolution.imdbId)
+                                // Only pop the picker if the same episode is still on screen.
+                                showEpisodeGuideIndicatorPicker =
+                                    selectedEpisodeForActions?.id == episode.id
+                            }
+
+                            EpisodeGuideResolution.Unavailable -> {
+                                episodeGuideUnavailableKeys =
+                                    episodeGuideUnavailableKeys + episodeGuideKey(season, episodeNumber)
+                                NuvioToastController.show(parentsGuideUnavailableText)
+                            }
+
+                            EpisodeGuideResolution.Failed ->
+                                NuvioToastController.show(parentsGuideUnavailableText)
+                        }
+                    } finally {
+                        episodeGuidePickerResolving = false
+                    }
+                }
+            }
+        }
     }
     // Episodes carry their own IMDb id, which only TMDB can provide, so resolve it in the
     // background as soon as an episode sheet or zoom menu opens. The content indicator appears
@@ -1578,6 +1643,10 @@ fun MetaDetailsScreen(
                                 } else {
                                     null
                                 },
+                                onRequestParentsGuideIndicator = {
+                                    requestEpisodeGuideIndicatorPicker(selectedEpisode)
+                                },
+                                parentsGuideIndicatorResolving = episodeGuidePickerResolving,
                                 parentsGuideImdbId = episodeGuideImdbIdFor(selectedEpisode),
                                 ratingMedia = remember(meta, selectedEpisode) { meta.ratingReference(selectedEpisode) },
                             )
@@ -1917,21 +1986,28 @@ fun MetaDetailsScreen(
                                 icon = Icons.Rounded.FamilyRestroom,
                                 label = stringResource(Res.string.details_parents_guide_button),
                                 onSelected = { openEpisodeParentsGuide(meta, selectedEpisode) },
-                                onLongClick = if (guideImdbId != null) {
-                                    { showEpisodeGuideIndicatorPicker = true }
-                                } else {
-                                    null
-                                },
-                                trailingContent = if (guideIndicator != null) {
-                                    {
-                                        ParentsGuideCompatibilityIcon(
-                                            state = guideIndicator,
-                                            contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
-                                            iconSize = 20.dp,
-                                        )
+                                onLongClick = { requestEpisodeGuideIndicatorPicker(selectedEpisode) },
+                                trailingContent = when {
+                                    guideIndicator != null -> {
+                                        {
+                                            ParentsGuideCompatibilityIcon(
+                                                state = guideIndicator,
+                                                contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                                iconSize = 20.dp,
+                                            )
+                                        }
                                     }
-                                } else {
-                                    null
+
+                                    episodeGuidePickerResolving -> {
+                                        {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(20.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        }
+                                    }
+
+                                    else -> null
                                 },
                             ),
                         )
@@ -1983,14 +2059,16 @@ fun MetaDetailsScreen(
                     showEpisodeGuideIndicatorPicker = false
                 },
             )
-            if (showEpisodeGuideIndicatorPicker) {
-                ParentsGuideIndicatorPicker(
-                    imdbId = episodeGuideImdbIdFor(selectedEpisode),
-                    indicator = episodeGuideImdbIdFor(selectedEpisode)
-                        ?.let { parentsGuideIndicators.indicators[it] },
-                    onDismiss = { showEpisodeGuideIndicatorPicker = false },
-                )
-            }
+        }
+
+        // Shared by the sheet and the zoom menu: only renders once the episode's IMDb id is known.
+        val pickerEpisodeImdbId = selectedEpisode?.let { episodeGuideImdbIdFor(it) }
+        if (showEpisodeGuideIndicatorPicker && pickerEpisodeImdbId != null) {
+            ParentsGuideIndicatorPicker(
+                imdbId = pickerEpisodeImdbId,
+                indicator = parentsGuideIndicators.indicators[pickerEpisodeImdbId],
+                onDismiss = { showEpisodeGuideIndicatorPicker = false },
+            )
         }
 
         val ratedEpisode = episodeToRate

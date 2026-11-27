@@ -52,12 +52,14 @@ internal fun ParentsGuideArtworkBadge(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.FamilyRestroom,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(iconSize),
-        )
+        if (rememberArtworkGuideIconEnabled()) {
+            Icon(
+                imageVector = Icons.Rounded.FamilyRestroom,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(iconSize),
+            )
+        }
         ParentsGuideCompatibilityIcon(
             state = indicator,
             contentDescription = parentsGuideCompatibilityLabel(indicator),
@@ -100,6 +102,21 @@ internal fun rememberArtworkBadgeEnabled(): Boolean {
         ParentsGuideIndicatorRepository.artworkBadgeEnabled
     }.collectAsState()
     return guideState.showParentsGuide && badgeEnabled
+}
+
+/**
+ * Whether the Parents Guide icon accompanies the indicator on artwork badges.
+ *
+ * Independent of [rememberArtworkBadgeEnabled]: the artwork toggle hides the whole pill, this one
+ * only hides the `FamilyRestroom` icon inside it so the content indicator can stand alone.
+ */
+@Composable
+internal fun rememberArtworkGuideIconEnabled(): Boolean {
+    val iconEnabled by remember {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+        ParentsGuideIndicatorRepository.artworkGuideIconEnabled
+    }.collectAsState()
+    return iconEnabled
 }
 
 /**

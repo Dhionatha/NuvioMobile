@@ -43,6 +43,7 @@ data class ParentsGuideIndicatorUiState(
     val placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
     val floatingButton: Boolean = false,
     val artworkBadge: Boolean = true,
+    val artworkGuideIcon: Boolean = true,
 )
 
 /**
@@ -62,6 +63,7 @@ object ParentsGuideIndicatorRepository {
     private var placement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON
     private var floatingButton = false
     private var artworkBadge = true
+    private var artworkGuideIcon = true
     private var globalIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
     private var profileIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
 
@@ -82,6 +84,13 @@ object ParentsGuideIndicatorRepository {
     private val _artworkBadgeEnabled = MutableStateFlow(true)
     val artworkBadgeEnabled: StateFlow<Boolean> = _artworkBadgeEnabled.asStateFlow()
 
+    /**
+     * Whether the Parents Guide icon accompanies the indicator on artwork badges, kept in its own
+     * flow for the same reason as [artworkBadgeEnabled].
+     */
+    private val _artworkGuideIconEnabled = MutableStateFlow(true)
+    val artworkGuideIconEnabled: StateFlow<Boolean> = _artworkGuideIconEnabled.asStateFlow()
+
     fun ensureLoaded() {
         if (hasLoaded) return
         hasLoaded = true
@@ -91,6 +100,7 @@ object ParentsGuideIndicatorRepository {
         )
         floatingButton = ParentsGuideIndicatorStorage.loadFloatingButton()
         artworkBadge = ParentsGuideIndicatorStorage.loadArtworkBadge()
+        artworkGuideIcon = ParentsGuideIndicatorStorage.loadArtworkGuideIcon()
         globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
         profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
         publish()
@@ -139,6 +149,15 @@ object ParentsGuideIndicatorRepository {
         publish()
     }
 
+    /** Whether the Parents Guide icon is shown alongside the indicator on artwork badges. */
+    fun setArtworkGuideIcon(enabled: Boolean) {
+        ensureLoaded()
+        if (artworkGuideIcon == enabled) return
+        artworkGuideIcon = enabled
+        ParentsGuideIndicatorStorage.saveArtworkGuideIcon(enabled)
+        publish()
+    }
+
     fun setIndicator(imdbId: String, value: ParentsGuideCompatibility?) {
         ensureLoaded()
         val normalizedId = imdbId.trim().takeIf { it.isNotEmpty() } ?: return
@@ -170,12 +189,14 @@ object ParentsGuideIndicatorRepository {
         val active = activeIndicators()
         _indicators.value = active
         _artworkBadgeEnabled.value = artworkBadge
+        _artworkGuideIconEnabled.value = artworkGuideIcon
         _uiState.value = ParentsGuideIndicatorUiState(
             scope = scope,
             indicators = active,
             placement = placement,
             floatingButton = floatingButton,
             artworkBadge = artworkBadge,
+            artworkGuideIcon = artworkGuideIcon,
         )
     }
 
