@@ -22,6 +22,10 @@ internal expect object ParentsGuideIndicatorStorage {
     fun loadArtworkBadge(): Boolean
     fun saveArtworkBadge(enabled: Boolean)
 
+    /** Whether the Parents Guide icon is shown alongside the indicator on artwork badges. */
+    fun loadArtworkGuideIcon(): Boolean
+    fun saveArtworkGuideIcon(enabled: Boolean)
+
     fun loadGlobalPayload(): String?
     fun saveGlobalPayload(payload: String)
 

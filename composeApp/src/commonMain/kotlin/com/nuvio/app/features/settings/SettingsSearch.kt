@@ -838,6 +838,11 @@ internal fun settingsSearchEntries(
             stringResource(Res.string.settings_parents_guide_artwork_badge_description),
         ),
         PlaybackSearchRow(
+            "meta-parents-guide-artwork-icon",
+            stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
+            stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
+        ),
+        PlaybackSearchRow(
             "meta-episode-ratings",
             stringResource(Res.string.layout_episode_ratings),
             listOf(

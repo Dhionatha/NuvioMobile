@@ -72,6 +72,9 @@ private val GuideUrlPattern = Regex("""imdb\.com/title/(tt\d+)/parentalguide""")
 private const val OverlayMarginDp = 16
 private const val BubbleSizeDp = 52
 
+/** Delay before the fallback re-add of the overlay window after `onStop`. */
+private const val PendingShowDelayMillis = 400L
+
 /**
  * Android side of [ParentsGuideOverlay]: a `TYPE_APPLICATION_OVERLAY` window that floats a small
  * Compose bubble (and its indicator panel) above the external Custom Tab showing the IMDb guide.
@@ -87,6 +90,10 @@ internal actual object ParentsGuideOverlay {
     private var overlayOwner: OverlayOwner? = null
     private var floatingEnabled = false
 
+    /** Title id waiting for the app to go to the background before its window is added. */
+    private var pendingTitleId: String? = null
+    private var pendingShowTask: Runnable? = null
+
     actual fun isSupported(): Boolean = true
 
     fun initialize(context: Context) {
@@ -100,7 +107,33 @@ internal actual object ParentsGuideOverlay {
         val titleId = GuideUrlPattern.find(url)?.groupValues?.get(1) ?: return
         val context = appContext ?: return
         if (!Settings.canDrawOverlays(context)) return
-        onMain { show(context, titleId) }
+        // Only remember the page. Adding the window right here races the Custom Tab's
+        // creation and first paint, which can leave a black area behind the bubble.
+        // MainActivity calls showPending() from onStop, once the browser owns the screen.
+        pendingTitleId = titleId
+    }
+
+    /**
+     * Adds the pending overlay window, called from `MainActivity`'s `onStop` once the external
+     * Custom Tab owns the screen. The window is added right there, and a delayed fallback re-adds
+     * it if the browser's own window transition tore it down; [hide] cancels that fallback when
+     * the app comes back to the foreground first.
+     */
+    fun showPending() {
+        val titleId = pendingTitleId ?: return
+        val context = appContext ?: return
+        pendingTitleId = null
+        onMain {
+            show(context, titleId)
+            val handler = Handler(Looper.getMainLooper())
+            pendingShowTask?.let(handler::removeCallbacks)
+            val fallbackTask = Runnable {
+                val view = overlayView
+                if (view == null || !view.isAttachedToWindow) show(context, titleId)
+            }
+            pendingShowTask = fallbackTask
+            handler.postDelayed(fallbackTask, PendingShowDelayMillis)
+        }
     }
 
     actual fun onFloatingButtonChanged(enabled: Boolean) {
@@ -124,6 +157,11 @@ internal actual object ParentsGuideOverlay {
 
     /** Removes the floating window, e.g. when the app comes back to the foreground. */
     fun hide() {
+        pendingTitleId = null
+        pendingShowTask?.let { task ->
+            Handler(Looper.getMainLooper()).removeCallbacks(task)
+        }
+        pendingShowTask = null
         val view = overlayView ?: return
         overlayView = null
         val owner = overlayOwner
@@ -137,6 +175,9 @@ internal actual object ParentsGuideOverlay {
         val manager = windowManager ?: return
         val owner = OverlayOwner()
         val view = ComposeView(context).apply {
+            // Explicit transparency: the window must never paint a solid background of its
+            // own over the Custom Tab behind the bubble.
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setContent {
                 OverlayContent(
                     titleId = titleId,

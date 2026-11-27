@@ -165,6 +165,13 @@ open class MainActivity : AppCompatActivity() {
                 // The floating guide button only belongs above the external Custom Tab.
                 ParentsGuideOverlay.hide()
             }
+
+            override fun onStop(owner: LifecycleOwner) {
+                // The Custom Tab now owns the screen: only now add the floating window, so it
+                // never races the browser's creation/first paint (a black area behind the
+                // bubble). No-op unless a guide URL was just opened.
+                ParentsGuideOverlay.showPending()
+            }
         })
 
         setContent {
