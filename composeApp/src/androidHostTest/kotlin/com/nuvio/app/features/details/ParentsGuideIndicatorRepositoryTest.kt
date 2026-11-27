@@ -131,6 +131,20 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
+    fun artworkGuideIconStartsEnabledAndPersistsAcrossReloads() {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+        assertEquals(true, ParentsGuideIndicatorRepository.uiState.value.artworkGuideIcon)
+        assertEquals(true, ParentsGuideIndicatorRepository.artworkGuideIconEnabled.value)
+
+        ParentsGuideIndicatorRepository.setArtworkGuideIcon(false)
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+
+        assertEquals(false, ParentsGuideIndicatorRepository.uiState.value.artworkGuideIcon)
+        assertEquals(false, ParentsGuideIndicatorRepository.artworkGuideIconEnabled.value)
+    }
+
+    @Test
     fun artworkBadgePersistsAcrossReloads() {
         ParentsGuideIndicatorRepository.setArtworkBadge(false)
 

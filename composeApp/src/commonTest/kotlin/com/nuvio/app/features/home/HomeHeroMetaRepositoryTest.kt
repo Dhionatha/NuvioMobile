@@ -31,6 +31,7 @@ class HomeHeroMetaRepositoryTest {
                     status = "Ended",
                     ageRating = "TV-MA",
                     language = "en",
+                    imdbId = "tt9999999",
                 ),
             ),
         )
@@ -41,6 +42,7 @@ class HomeHeroMetaRepositoryTest {
         assertEquals("Ended", merged.status)
         assertEquals("TV-MA", merged.ageRating)
         assertEquals("en", merged.language)
+        assertEquals("tt9999999", merged.imdbId)
     }
 
     @Test

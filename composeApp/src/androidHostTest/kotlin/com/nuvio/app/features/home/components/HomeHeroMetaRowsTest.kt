@@ -200,6 +200,26 @@ class HomeHeroMetaRowsTest {
             .assertDoesNotExist()
     }
 
+    @Test
+    fun guideIndicatorUsesTheExplicitImdbIdWhenTheContentIdIsNotImdb() {
+        ParentsGuideIndicatorRepository.setIndicator("tt9999999", ParentsGuideCompatibility.IDENTIFIED)
+
+        show(movie.copy(id = "tmdb:603", imdbId = "tt9999999"))
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun nonImdbContentIdWithoutExplicitImdbIdShowsNoGuideIcon() {
+        ParentsGuideIndicatorRepository.setIndicator("tt9999999", ParentsGuideCompatibility.IDENTIFIED)
+
+        show(movie.copy(id = "tmdb:603", imdbId = null))
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
     private fun show(
         item: MetaPreview,
         showImdbRating: Boolean = true,

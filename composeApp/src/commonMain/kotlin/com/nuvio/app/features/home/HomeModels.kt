@@ -27,6 +27,8 @@ data class MetaPreview(
     val ageRating: String? = null,
     val language: String? = null,
     val externalRatings: List<MetaExternalRating> = emptyList(),
+    /** Explicit IMDb title id reported by the metadata provider, when it provides one. */
+    val imdbId: String? = null,
 )
 
 fun MetaPreview.stableKey(): String = "$type:$id"

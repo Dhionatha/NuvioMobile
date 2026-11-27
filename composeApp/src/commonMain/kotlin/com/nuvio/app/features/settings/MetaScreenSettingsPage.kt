@@ -136,6 +136,8 @@ import nuvio.composeapp.generated.resources.settings_meta_where_to_watch
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge
 import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button
 import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement
@@ -299,6 +301,16 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = { enabled ->
                         ParentsGuideIndicatorRepository.setArtworkBadge(enabled)
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
+                    description = stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
+                    checked = guideIndicatorState.artworkGuideIcon,
+                    isTablet = isTablet,
+                    onCheckedChange = { enabled ->
+                        ParentsGuideIndicatorRepository.setArtworkGuideIcon(enabled)
                     },
                 )
                 SettingsGroupDivider(isTablet = isTablet)

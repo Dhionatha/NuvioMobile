@@ -121,6 +121,7 @@ internal fun MetaPreview.withHeroMeta(meta: HomeHeroMeta): MetaPreview {
         status = details?.status?.takeIf { it.isNotBlank() } ?: status,
         ageRating = details?.ageRating?.takeIf { it.isNotBlank() } ?: ageRating,
         language = details?.language?.takeIf { it.isNotBlank() } ?: language,
+        imdbId = details?.imdbId?.takeIf { it.isNotBlank() } ?: imdbId,
         externalRatings = meta.ratings,
     )
 }

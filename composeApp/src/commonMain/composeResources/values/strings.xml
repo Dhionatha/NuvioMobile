@@ -1039,6 +1039,8 @@
     <string name="settings_parents_guide_floating_button_description">Show a floating button over the IMDb Parents Guide page in the browser so you can set your content indicator without leaving the page.</string>
     <string name="settings_parents_guide_artwork_badge">Indicator on artwork</string>
     <string name="settings_parents_guide_artwork_badge_description">Show the content indicator on covers, episode thumbnails, continue watching thumbnails and featured titles.</string>
+    <string name="settings_parents_guide_artwork_guide_icon">Guide icon on artwork</string>
+    <string name="settings_parents_guide_artwork_guide_icon_description">Show the Parents Guide icon next to the content indicator on artwork. Turn it off to keep only the indicator.</string>
     <string name="settings_notifications_disabled_in_app">Notifications are currently disabled in Nuvio.</string>
     <string name="settings_notifications_episode_release_alerts">Episode release alerts</string>
     <string name="settings_notifications_episode_release_alerts_description">Schedule local notifications when a new episode for a saved show becomes available.</string>
