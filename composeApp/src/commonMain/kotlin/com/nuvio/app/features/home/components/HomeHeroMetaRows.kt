@@ -10,12 +10,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +34,7 @@ import com.nuvio.app.features.details.components.RatingsRow
 import com.nuvio.app.features.details.components.formatOneDecimal
 import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
 import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
+import com.nuvio.app.features.details.components.rememberArtworkGuideIconEnabled
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.home.MetaPreview
@@ -134,7 +139,10 @@ internal fun HomeHeroMetaRows(
         }
 
         if (ratings.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(HeroGuideToRatingSpacing),
+            ) {
                 guideIndicator?.let {
                     HeroGuideIndicator(indicator = it)
                 }
@@ -147,13 +155,36 @@ internal fun HomeHeroMetaRows(
     }
 }
 
+/**
+ * Gap between the Parents Guide indicator and a rating, matching the spacing
+ * `RatingsRow` uses between the IMDb / TMDB / Trakt values.
+ */
+private val HeroGuideToRatingSpacing = 14.dp
+
+/**
+ * Guide icon plus the user's content indicator, mirroring [com.nuvio.app.features.details.components.ParentsGuideArtworkBadge]
+ * without its pill background so it blends into the hero's meta rows.
+ */
 @Composable
 private fun HeroGuideIndicator(indicator: ParentsGuideCompatibility) {
-    ParentsGuideCompatibilityIcon(
-        state = indicator,
-        contentDescription = parentsGuideCompatibilityLabel(indicator),
-        iconSize = 16.dp,
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (rememberArtworkGuideIconEnabled()) {
+            Icon(
+                imageVector = Icons.Rounded.FamilyRestroom,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        ParentsGuideCompatibilityIcon(
+            state = indicator,
+            contentDescription = parentsGuideCompatibilityLabel(indicator),
+            iconSize = 16.dp,
+        )
+    }
 }
 
 @Composable
@@ -165,7 +196,7 @@ private fun HeroImdbRating(
     Row(verticalAlignment = Alignment.CenterVertically) {
         indicator?.let {
             HeroGuideIndicator(indicator = it)
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(HeroGuideToRatingSpacing))
         }
         ImdbRatingSourceLabel(storeTextStyle = textStyle)
         Spacer(modifier = Modifier.width(5.dp))
