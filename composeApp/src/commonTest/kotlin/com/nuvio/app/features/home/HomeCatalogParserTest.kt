@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home
 
+import com.nuvio.app.features.details.imdbTitleId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -121,6 +122,25 @@ class HomeCatalogParserTest {
         assertEquals("Continuing", series.status)
         assertEquals("109", movie.runtime)
         assertEquals(null, movie.status)
+    }
+
+    @Test
+    fun `parse catalog response reads the explicit imdb id`() {
+        val result = HomeCatalogParser.parseCatalogResponse(
+            payload = """
+                {
+                  "metas": [
+                    { "id": "tmdb:603", "type": "movie", "name": "One", "imdb_id": " tt0352116 " },
+                    { "id": "tmdb:604", "type": "movie", "name": "Two", "imdb_id": "" }
+                  ]
+                }
+            """.trimIndent(),
+        )
+
+        val (withImdbId, withoutImdbId) = result.items
+        assertEquals("tt0352116", withImdbId.imdbId)
+        assertEquals("tt0352116", withImdbId.imdbTitleId())
+        assertEquals(null, withoutImdbId.imdbId)
     }
 
     @Test
