@@ -14,6 +14,7 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
+import com.nuvio.app.features.details.TitleImdbAliases
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.components.HomePosterCard
 import org.junit.Rule
@@ -40,6 +41,7 @@ class ParentsGuideArtworkBadgeTest {
         ParentsGuideIndicatorStorage.initialize(context)
         ParentsGuideIndicatorRepository.onProfileChanged()
         ParentsGuideIndicatorRepository.setArtworkBadge(true)
+        TitleImdbAliases.reload()
         context.getSharedPreferences("nuvio_meta_screen_settings", Context.MODE_PRIVATE)
             .edit()
             .clear()
@@ -124,6 +126,65 @@ class ParentsGuideArtworkBadgeTest {
 
         compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun coverShowsTheBadgeForAContentIdPreviewThroughItsAlias() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+        TitleImdbAliases.put(contentId = "tmdb:424242", imdbId = "tt1234567")
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tmdb:424242", type = "movie", name = "Movie"),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun coverWithoutAKnownAliasShowsNoBadge() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tmdb:424242", type = "movie", name = "Movie"),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun coverShowsTheBadgeWhenTheAliasIsRecordedWhileVisible() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+
+        compose.setContent {
+            NuvioTheme {
+                HomePosterCard(
+                    item = MetaPreview(id = "tmdb:424242", type = "movie", name = "Movie"),
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // The details screen records the pair while the rail stays composed, so the badge has to
+        // react to the alias on its own — no indicator change and no recomposition of the card.
+        compose.runOnIdle {
+            TitleImdbAliases.put(contentId = "tmdb:424242", imdbId = "tt1234567")
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test

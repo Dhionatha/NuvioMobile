@@ -55,7 +55,6 @@ import com.nuvio.app.core.ui.NuvioPosterShape
 import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.withDuplicateSafeLazyKeys
-import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
 import com.nuvio.app.features.home.HomeCatalogSection
 import com.nuvio.app.features.home.MetaPreview
@@ -306,7 +305,7 @@ private fun TabbedGridContent(
                                     watchedKeys = watchedKeys,
                                     item = item,
                                 ),
-                                parentsGuideIndicator = parentsGuideIndicatorFor(item.imdbTitleId()),
+                                parentsGuideIndicator = parentsGuideIndicatorFor(item),
                                 onClick = { onPosterClick(item) },
                             )
                         }

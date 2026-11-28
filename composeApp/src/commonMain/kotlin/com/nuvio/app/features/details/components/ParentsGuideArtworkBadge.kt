@@ -24,6 +24,9 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.TitleImdbAliases
+import com.nuvio.app.features.details.imdbTitleId
+import com.nuvio.app.features.home.MetaPreview
 
 /**
  * Height of the artwork badge (icon plus vertical padding) at the default icon size.
@@ -68,19 +71,28 @@ internal fun ParentsGuideArtworkBadge(
     }
 }
 
-/** Content indicator chosen for [imdbId], or `null` when the title was never evaluated. */
+/**
+ * Content indicator chosen for [item], or `null` when the title was never evaluated.
+ *
+ * Previews often carry a content id (`tmdb:603`) instead of the IMDb id the indicators are keyed
+ * by, so the resolved id falls back to [TitleImdbAliases]. Collecting the alias map here is what
+ * makes the badge appear as soon as the pair is recorded — the id resolution happens in this
+ * scope, so a newly cached alias recomposes the badge without waiting for another change.
+ */
 @Composable
-internal fun parentsGuideIndicatorFor(imdbId: String?): ParentsGuideCompatibility? {
+internal fun parentsGuideIndicatorFor(item: MetaPreview): ParentsGuideCompatibility? {
+    val aliases by remember {
+        TitleImdbAliases.ensureLoaded()
+        TitleImdbAliases.aliases
+    }.collectAsState()
     val indicators by remember {
         ParentsGuideIndicatorRepository.ensureLoaded()
         ParentsGuideIndicatorRepository.indicators
     }.collectAsState()
     val badgeEnabled = rememberArtworkBadgeEnabled()
-    return if (!badgeEnabled) {
-        null
-    } else {
-        imdbId?.takeIf { it.isNotBlank() }?.let { indicators[it] }
-    }
+    if (!badgeEnabled) return null
+    val imdbId = item.imdbTitleId() ?: aliases[item.id]
+    return imdbId?.takeIf { it.isNotBlank() }?.let { indicators[it] }
 }
 
 /**
