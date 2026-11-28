@@ -13,6 +13,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val artworkGuideIconKey = "parents_guide_indicator_artwork_guide_icon"
     private const val payloadKey = "parents_guide_indicators"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
+    private const val titleImdbAliasesKey = "title_imdb_aliases"
 
     private var preferences: SharedPreferences? = null
 
@@ -97,6 +98,16 @@ internal actual object ParentsGuideIndicatorStorage {
         preferences
             ?.edit()
             ?.putString(episodeImdbIdsKey, payload)
+            ?.apply()
+    }
+
+    actual fun loadTitleImdbAliasesPayload(): String? =
+        preferences?.getString(titleImdbAliasesKey, null)
+
+    actual fun saveTitleImdbAliasesPayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(titleImdbAliasesKey, payload)
             ?.apply()
     }
 }

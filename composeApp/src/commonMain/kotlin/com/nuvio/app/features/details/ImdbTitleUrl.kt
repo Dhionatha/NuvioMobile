@@ -29,18 +29,27 @@ internal fun imdbParentsGuideUrl(tconst: String): String? =
         "https://www.imdb.com/title/$titleId/parentalguide/"
     }
 
-/** Resolved IMDb title id for this meta (explicit id first, `tt...` content id second), or `null`. */
+/**
+ * Resolved IMDb title id for this meta (explicit id first, `tt...` content id second), or `null`.
+ *
+ * When the meta is keyed by a content id (`tmdb:603`, `trakt:12`) the pair may already be known
+ * from an earlier details load, so the persisted alias is used as a last resort. The alias is
+ * recorded before the meta is published, so the value is stable by the time this runs.
+ */
 internal fun MetaDetails.imdbTitleId(): String? =
     sequenceOf(imdbId, id)
         .mapNotNull { candidate -> candidate?.let { ImdbTitleIdPattern.find(it)?.value } }
         .firstOrNull()
+        ?: TitleImdbAliases.get(id)
 
 /**
  * Resolved IMDb title id for a catalog preview (explicit id first, `tt...` content id second), or
  * `null` when neither is an IMDb id.
  *
  * Catalog ids follow the Stremio convention, where an IMDb title shows up as `tt...`; addons that
- * report a TMDB-style id can still provide the IMDb id explicitly.
+ * report a TMDB-style id can still provide the IMDb id explicitly. Content-id aliases are
+ * deliberately not consulted here: previews are rendered in lists that must react to an alias
+ * being recorded later, so the artwork helpers resolve [TitleImdbAliases] while composing.
  */
 internal fun MetaPreview.imdbTitleId(): String? =
     sequenceOf(imdbId, id)

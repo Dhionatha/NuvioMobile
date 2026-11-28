@@ -11,6 +11,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val artworkGuideIconKey = "parents_guide_indicator_artwork_guide_icon"
     private const val payloadKey = "parents_guide_indicators"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
+    private const val titleImdbAliasesKey = "title_imdb_aliases"
 
     actual fun loadScope(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(scopeKey)
@@ -75,5 +76,12 @@ internal actual object ParentsGuideIndicatorStorage {
 
     actual fun saveEpisodeImdbIdsPayload(payload: String) {
         NSUserDefaults.standardUserDefaults.setObject(payload, forKey = episodeImdbIdsKey)
+    }
+
+    actual fun loadTitleImdbAliasesPayload(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(titleImdbAliasesKey)
+
+    actual fun saveTitleImdbAliasesPayload(payload: String) {
+        NSUserDefaults.standardUserDefaults.setObject(payload, forKey = titleImdbAliasesKey)
     }
 }
