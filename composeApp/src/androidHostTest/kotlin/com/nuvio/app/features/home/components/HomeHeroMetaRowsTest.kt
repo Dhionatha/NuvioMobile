@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -219,6 +221,73 @@ class HomeHeroMetaRowsTest {
         compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true)
             .assertDoesNotExist()
     }
+
+    @Test
+    fun guideIndicatorKeepsTheSameSpacingAsTheRatings() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.IDENTIFIED)
+
+        show(
+            movie.copy(
+                externalRatings = listOf(
+                    MetaExternalRating(PROVIDER_IMDB, 8.1),
+                    MetaExternalRating(PROVIDER_TMDB, 65.0),
+                ),
+            ),
+            showMdbListRatings = true,
+        )
+
+        val indicator = boundsOf(compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true))
+        val imdb = boundsOf(compose.onNode(imdbSourceLabel(), useUnmergedTree = true))
+        val imdbValue = boundsOf(compose.onNodeWithText("8.1", useUnmergedTree = true))
+        val tmdb = boundsOf(compose.onNodeWithContentDescription("TMDB", useUnmergedTree = true))
+
+        val guideGap = imdb.left - indicator.right
+        val ratingsGap = tmdb.left - imdbValue.right
+        assertTrue(
+            abs(guideGap - ratingsGap) <= 3f,
+            "guide gap=$guideGap should match the ratings gap=$ratingsGap",
+        )
+    }
+
+    @Test
+    fun guideIconShowsNextToTheIndicatorAndFollowsItsToggle() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1", ParentsGuideCompatibility.IDENTIFIED)
+
+        show(movie.copy(ageRating = "12"))
+        val withIcon = badgeToIndicatorDistance()
+
+        compose.runOnIdle { ParentsGuideIndicatorRepository.setArtworkGuideIcon(false) }
+        compose.waitForIdle()
+        val withoutIcon = badgeToIndicatorDistance()
+
+        compose.runOnIdle { ParentsGuideIndicatorRepository.setArtworkGuideIcon(true) }
+        compose.waitForIdle()
+        val enabledAgain = badgeToIndicatorDistance()
+
+        val iconAndGap = 19f * density()
+        assertTrue(
+            withIcon - withoutIcon >= iconAndGap * 0.8f,
+            "guide icon missing: with=$withIcon without=$withoutIcon",
+        )
+        assertTrue(
+            abs(enabledAgain - withIcon) < 2f,
+            "toggling the guide icon back on did not restore it: $enabledAgain vs $withIcon",
+        )
+    }
+
+    /** IMDb renders as a logo image or as a plain label depending on the build's feature policy. */
+    private fun imdbSourceLabel() = hasText("IMDb") or hasContentDescription("IMDb")
+
+    private fun badgeToIndicatorDistance(): Float {
+        val indicator = boundsOf(compose.onNodeWithContentDescription("Inappropriate", useUnmergedTree = true))
+        val badge = boundsOf(compose.onNodeWithText("12", useUnmergedTree = true))
+        return indicator.left - badge.right
+    }
+
+    private fun boundsOf(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot
+
+    private fun density(): Float =
+        RuntimeEnvironment.getApplication().resources.displayMetrics.density
 
     private fun show(
         item: MetaPreview,
