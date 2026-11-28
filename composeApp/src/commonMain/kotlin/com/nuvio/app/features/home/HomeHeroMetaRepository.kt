@@ -9,6 +9,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettings
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -112,6 +113,14 @@ internal object HomeHeroMetaRepository {
     }
 }
 
+/**
+ * Merges the fetched hero meta into the catalog preview.
+ *
+ * The IMDb id is resolved through [MetaDetails.imdbTitleId]: when the catalog id is not a
+ * `tt...` id (e.g. `tmdb:603`), the meta endpoint is looked up with the converted IMDb id and
+ * reports it back as the meta id, so copying only the explicit `imdb_id` field would leave the
+ * artwork and hero indicators without a key to match.
+ */
 internal fun MetaPreview.withHeroMeta(meta: HomeHeroMeta): MetaPreview {
     val details = meta.details
     return copy(
@@ -121,7 +130,7 @@ internal fun MetaPreview.withHeroMeta(meta: HomeHeroMeta): MetaPreview {
         status = details?.status?.takeIf { it.isNotBlank() } ?: status,
         ageRating = details?.ageRating?.takeIf { it.isNotBlank() } ?: ageRating,
         language = details?.language?.takeIf { it.isNotBlank() } ?: language,
-        imdbId = details?.imdbId?.takeIf { it.isNotBlank() } ?: imdbId,
+        imdbId = details?.imdbTitleId() ?: imdbId,
         externalRatings = meta.ratings,
     )
 }

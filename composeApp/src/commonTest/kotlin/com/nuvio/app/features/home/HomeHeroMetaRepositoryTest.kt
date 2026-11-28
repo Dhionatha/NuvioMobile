@@ -2,6 +2,7 @@ package com.nuvio.app.features.home
 
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaExternalRating
+import com.nuvio.app.features.details.imdbTitleId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -64,6 +65,22 @@ class HomeHeroMetaRepositoryTest {
         assertEquals("52 min", merged.runtime)
         assertEquals("Continuing", merged.status)
         assertEquals(null, merged.ageRating)
+    }
+
+    @Test
+    fun `meta content id fills the hero imdb id when the addon has no explicit field`() {
+        val merged = preview.copy(id = "tmdb:603").withHeroMeta(
+            HomeHeroMeta(
+                details = MetaDetails(
+                    id = "tt0352116",
+                    type = "movie",
+                    name = "Enrolados",
+                ),
+            ),
+        )
+
+        assertEquals("tt0352116", merged.imdbId)
+        assertEquals("tt0352116", merged.imdbTitleId())
     }
 
     @Test
