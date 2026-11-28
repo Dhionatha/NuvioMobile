@@ -3,8 +3,8 @@ package com.nuvio.app.features.details.components
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cancel
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +26,7 @@ import org.jetbrains.compose.resources.stringResource
 
 internal fun parentsGuideCompatibilityIcon(state: ParentsGuideCompatibility): ImageVector =
     when (state) {
-        ParentsGuideCompatibility.NO_INCOMPATIBILITY -> Icons.Rounded.CheckCircle
+        ParentsGuideCompatibility.NO_INCOMPATIBILITY -> Icons.Rounded.Shield
         ParentsGuideCompatibility.POSSIBLE -> Icons.Rounded.Warning
         ParentsGuideCompatibility.IDENTIFIED -> Icons.Rounded.Cancel
         ParentsGuideCompatibility.UNCONFIRMED -> Icons.Rounded.HelpOutline
