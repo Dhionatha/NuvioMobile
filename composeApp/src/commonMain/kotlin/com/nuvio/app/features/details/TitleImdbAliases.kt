@@ -1,0 +1,89 @@
+package com.nuvio.app.features.details
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val ImdbTitleIdPattern = Regex("tt\\d+")
+
+/**
+ * Device-wide cache of content id -> IMDb title id.
+ *
+ * Rails and catalogs often show a title under a Stremio-style content id (`tmdb:603`,
+ * `trakt:12`) while the Parents Guide indicators are keyed by IMDb title id (`tt...`), and only
+ * the details screen resolves the pair (TMDB `external_ids`). The mapping is cached as soon as
+ * it is known so artwork can find the indicator the user stored under the IMDb id even when the
+ * preview itself carries no IMDb id.
+ *
+ * The cache is device-wide (not profile-scoped): the id identifies the title itself, not a
+ * user choice.
+ */
+object TitleImdbAliases {
+    /** Upper bound for the persisted payload, so the cache cannot grow without bound. */
+    private const val maxEntries = 500
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+    }
+
+    private var hasLoaded = false
+    private var cachedAliases: Map<String, String> = emptyMap()
+
+    private val _aliases = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** Cached aliases, published so artwork can react to newly resolved entries. */
+    val aliases: StateFlow<Map<String, String>> = _aliases.asStateFlow()
+
+    fun ensureLoaded() {
+        if (hasLoaded) return
+        hasLoaded = true
+        cachedAliases = decode(ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload())
+        _aliases.value = cachedAliases
+    }
+
+    /** Drops the in-memory copy and reads the persisted cache again. */
+    fun reload() {
+        hasLoaded = false
+        ensureLoaded()
+    }
+
+    /** Cached IMDb title id for [contentId], or `null` when the id was never resolved. */
+    fun get(contentId: String?): String? {
+        if (contentId.isNullOrBlank()) return null
+        ensureLoaded()
+        return cachedAliases[contentId]
+    }
+
+    /** Stores the resolved IMDb title id for [contentId] and persists the cache. */
+    fun put(contentId: String, imdbId: String) {
+        val normalizedContentId = contentId.trim().takeIf { it.isNotEmpty() } ?: return
+        val normalizedImdbId = ImdbTitleIdPattern.matchEntire(imdbId.trim())?.value ?: return
+        // An IMDb id is already its own lookup key, so there is nothing to alias.
+        if (ImdbTitleIdPattern.matches(normalizedContentId)) return
+        ensureLoaded()
+        if (cachedAliases[normalizedContentId] == normalizedImdbId) return
+        val merged = LinkedHashMap(cachedAliases)
+        merged[normalizedContentId] = normalizedImdbId
+        val updated = merged.entries
+            .toList()
+            .takeLast(maxEntries)
+            .associate { it.key to it.value }
+        cachedAliases = updated
+        _aliases.value = updated
+        ParentsGuideIndicatorStorage.saveTitleImdbAliasesPayload(encode(updated))
+    }
+
+    private fun decode(payload: String?): Map<String, String> {
+        if (payload.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            json.decodeFromString<Map<String, String>>(payload)
+        }.getOrDefault(emptyMap())
+            .filterKeys { it.isNotBlank() }
+            .filterValues { ImdbTitleIdPattern.matches(it) }
+    }
+
+    private fun encode(aliases: Map<String, String>): String = json.encodeToString(aliases)
+}

@@ -33,7 +33,6 @@ import com.nuvio.app.core.ui.SkeletonPoster
 import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
-import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
 import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
 import com.nuvio.app.features.home.MetaPreview
@@ -119,7 +118,7 @@ private fun PosterGridTile(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
-    val parentsGuideIndicator = parentsGuideIndicatorFor(item.imdbTitleId())
+    val parentsGuideIndicator = parentsGuideIndicatorFor(item)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),

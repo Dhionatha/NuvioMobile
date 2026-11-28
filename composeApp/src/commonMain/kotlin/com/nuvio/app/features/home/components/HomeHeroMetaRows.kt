@@ -36,7 +36,6 @@ import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
 import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
 import com.nuvio.app.features.details.components.rememberArtworkGuideIconEnabled
 import com.nuvio.app.features.details.formatRuntimeForDisplay
-import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.home.MetaPreview
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.media_movie
@@ -74,7 +73,7 @@ internal fun HomeHeroMetaRows(
         ?.let(::formatOneDecimal)
     val primaryImdbRating = imdbRating?.takeIf { !isSeries && badges.isEmpty() }
     val secondaryImdbRating = imdbRating?.takeIf { primaryImdbRating == null }
-    val guideIndicator = parentsGuideIndicatorFor(item.imdbTitleId())
+    val guideIndicator = parentsGuideIndicatorFor(item)
     val showIndicatorWithoutRating = guideIndicator != null &&
         primaryImdbRating == null &&
         secondaryImdbRating == null &&

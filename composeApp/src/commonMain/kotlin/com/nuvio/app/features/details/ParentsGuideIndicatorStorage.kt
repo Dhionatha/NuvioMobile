@@ -35,4 +35,8 @@ internal expect object ParentsGuideIndicatorStorage {
     /** Device-wide cache of episode key -> episode IMDb id (not profile-specific). */
     fun loadEpisodeImdbIdsPayload(): String?
     fun saveEpisodeImdbIdsPayload(payload: String)
+
+    /** Device-wide cache of content id -> IMDb title id (not profile-specific). */
+    fun loadTitleImdbAliasesPayload(): String?
+    fun saveTitleImdbAliasesPayload(payload: String)
 }

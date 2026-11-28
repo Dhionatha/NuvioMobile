@@ -361,11 +361,16 @@ object MetaDetailsRepository {
             ?.toIntOrNull()
             ?: return itemId
 
-        return withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+        val imdbId = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
             TmdbService.tmdbToImdb(tmdbId = tmdbId, mediaType = itemType)
         }
             ?.takeIf { it.isNotBlank() }
-            ?: itemId
+            ?: return itemId
+
+        // Remember the pair: rails keep rendering this title under the content id while the
+        // artwork badge looks the stored indicator up by IMDb id.
+        TitleImdbAliases.put(contentId = itemId, imdbId = imdbId)
+        return imdbId
     }
 
     private suspend fun tryFetchTmdbFallbackMeta(type: String, id: String): MetaDetails? =
@@ -385,6 +390,13 @@ object MetaDetailsRepository {
         mdbListSettings: com.nuvio.app.features.mdblist.MdbListSettings,
         metaScreenSettingsFingerprint: String,
     ) {
+        // The loaded meta may already know the IMDb id behind a content id the rails render
+        // (e.g. an addon echoing `tmdb:`/`trakt:` ids). Skipped automatically when the fallback
+        // id is an IMDb id itself, which needs no alias.
+        meta.imdbTitleId()?.let { imdbId ->
+            TitleImdbAliases.put(contentId = fallbackItemId, imdbId = imdbId)
+        }
+
         val cachedEntry = CachedMetaEntry(baseMeta = meta)
         cachedMetaByRequestKey[requestKey] = cachedEntry
 
