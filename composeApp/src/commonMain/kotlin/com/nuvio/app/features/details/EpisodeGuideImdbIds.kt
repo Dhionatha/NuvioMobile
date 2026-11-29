@@ -72,6 +72,35 @@ object EpisodeGuideImdbIds {
         ParentsGuideIndicatorStorage.saveEpisodeImdbIdsPayload(encode(updated))
     }
 
+    /**
+     * Merges the episode ids received from account sync into the local cache.
+     *
+     * The merge is additive: remote entries are only added for keys this device does not know
+     * yet, so a conflict never overwrites a locally resolved id and an empty or undecodable
+     * payload is a no-op. An account blob written by a version that never stored these ids (or
+     * one that failed to decode) must not wipe what was resolved here.
+     */
+    fun mergeFromSync(payload: String?) {
+        val remote = decode(payload)
+        if (remote.isEmpty()) return
+        ensureLoaded()
+        val merged = LinkedHashMap(cachedIds)
+        var changed = false
+        for ((key, imdbId) in remote) {
+            if (merged.containsKey(key)) continue
+            merged[key] = imdbId
+            changed = true
+        }
+        if (!changed) return
+        val updated = merged.entries
+            .toList()
+            .takeLast(maxEntries)
+            .associate { it.key to it.value }
+        cachedIds = updated
+        _ids.value = updated
+        ParentsGuideIndicatorStorage.saveEpisodeImdbIdsPayload(encode(updated))
+    }
+
     private fun decode(payload: String?): Map<String, String> {
         if (payload.isNullOrBlank()) return emptyMap()
         return runCatching {

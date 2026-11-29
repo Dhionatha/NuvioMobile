@@ -8,10 +8,12 @@ import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsStorage
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridSettingsStorage
+import com.nuvio.app.features.details.EpisodeGuideImdbIds
 import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
+import com.nuvio.app.features.details.TitleImdbAliases
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsStorage
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -206,6 +208,8 @@ object ProfileSettingsSync {
             TraktCommentsSettings.enabled.map { "trakt_comments" },
             EpisodeReleaseNotificationsRepository.uiState.map { "episode_release_alerts" },
             ParentsGuideIndicatorRepository.indicators.map { "parents_guide_indicators" },
+            TitleImdbAliases.aliases.map { "parents_guide_title_aliases" },
+            EpisodeGuideImdbIds.ids.map { "parents_guide_episode_imdb_ids" },
         )
 
         observeJob = scope.launch {
@@ -274,6 +278,12 @@ object ProfileSettingsSync {
                     .orEmpty()
                     .trim(),
                 parentsGuideIndicatorsProfilePayload = ParentsGuideIndicatorStorage.loadProfilePayload()
+                    .orEmpty()
+                    .trim(),
+                parentsGuideTitleAliasesPayload = ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload()
+                    .orEmpty()
+                    .trim(),
+                parentsGuideEpisodeImdbIdsPayload = ParentsGuideIndicatorStorage.loadEpisodeImdbIdsPayload()
                     .orEmpty()
                     .trim(),
                 notificationsSettings = NotificationsSettingsPayload(
@@ -366,6 +376,12 @@ object ProfileSettingsSync {
             globalPayload = blob.features.parentsGuideIndicatorsGlobalPayload,
             profilePayload = blob.features.parentsGuideIndicatorsProfilePayload,
         )
+
+        // The id caches are additive: the account contributes the entries this device is still
+        // missing, and an empty payload from a blob written before these fields existed never
+        // wipes what was already resolved locally.
+        TitleImdbAliases.mergeFromSync(blob.features.parentsGuideTitleAliasesPayload)
+        EpisodeGuideImdbIds.mergeFromSync(blob.features.parentsGuideEpisodeImdbIdsPayload)
     }
 
     private fun ensureRepositoriesLoaded() {
@@ -385,6 +401,8 @@ object ProfileSettingsSync {
         TraktCommentsSettings.ensureLoaded()
         EpisodeReleaseNotificationsRepository.ensureLoaded()
         ParentsGuideIndicatorRepository.ensureLoaded()
+        TitleImdbAliases.ensureLoaded()
+        EpisodeGuideImdbIds.ensureLoaded()
     }
 
     private fun buildSignature(blob: MobileProfileSettingsBlob): String =
@@ -420,6 +438,8 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("notifications_settings") val notificationsSettings: NotificationsSettingsPayload = NotificationsSettingsPayload(),
     @SerialName("parents_guide_indicators_global_payload") val parentsGuideIndicatorsGlobalPayload: String = "",
     @SerialName("parents_guide_indicators_profile_payload") val parentsGuideIndicatorsProfilePayload: String = "",
+    @SerialName("parents_guide_title_aliases_payload") val parentsGuideTitleAliasesPayload: String = "",
+    @SerialName("parents_guide_episode_imdb_ids_payload") val parentsGuideEpisodeImdbIdsPayload: String = "",
 )
 
 @Serializable
