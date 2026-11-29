@@ -76,12 +76,43 @@ object TitleImdbAliases {
         ParentsGuideIndicatorStorage.saveTitleImdbAliasesPayload(encode(updated))
     }
 
+    /**
+     * Merges the aliases received from account sync into the local cache.
+     *
+     * The merge is additive: remote entries are only added for content ids this device does not
+     * know yet, so a conflict never overwrites a locally resolved id and an empty, undecodable
+     * or fully-known payload is a no-op. An account blob written by a version that never stored
+     * these aliases (or one that failed to decode) must not wipe what was resolved here.
+     */
+    fun mergeFromSync(payload: String?) {
+        val remote = decode(payload)
+        if (remote.isEmpty()) return
+        ensureLoaded()
+        val merged = LinkedHashMap(cachedAliases)
+        var changed = false
+        for ((contentId, imdbId) in remote) {
+            if (merged.containsKey(contentId)) continue
+            merged[contentId] = imdbId
+            changed = true
+        }
+        if (!changed) return
+        val updated = merged.entries
+            .toList()
+            .takeLast(maxEntries)
+            .associate { it.key to it.value }
+        cachedAliases = updated
+        _aliases.value = updated
+        ParentsGuideIndicatorStorage.saveTitleImdbAliasesPayload(encode(updated))
+    }
+
     private fun decode(payload: String?): Map<String, String> {
         if (payload.isNullOrBlank()) return emptyMap()
         return runCatching {
             json.decodeFromString<Map<String, String>>(payload)
         }.getOrDefault(emptyMap())
             .filterKeys { it.isNotBlank() }
+            // An IMDb id is already its own lookup key, so it never aliases to another id.
+            .filterKeys { !ImdbTitleIdPattern.matches(it) }
             .filterValues { ImdbTitleIdPattern.matches(it) }
     }
 

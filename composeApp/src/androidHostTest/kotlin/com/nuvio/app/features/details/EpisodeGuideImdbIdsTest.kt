@@ -60,4 +60,45 @@ class EpisodeGuideImdbIdsTest {
 
         assertNull(EpisodeGuideImdbIds.get(key))
     }
+
+    @Test
+    fun mergeFromSyncImportsRemoteIdsWithoutReplacingLocalOnes() {
+        val localKey = EpisodeGuideImdbIds.key("tt1234567", 1, 2)
+        val remoteKey = EpisodeGuideImdbIds.key("tt7654321", 3, 4)
+        EpisodeGuideImdbIds.put(localKey, "tt1111111")
+
+        EpisodeGuideImdbIds.mergeFromSync(
+            """{"$localKey":"tt2222222","$remoteKey":"tt3333333"}""",
+        )
+
+        // An id resolved on this device wins over the account's conflicting value.
+        assertEquals("tt1111111", EpisodeGuideImdbIds.get(localKey))
+        // The episode this device never opened is imported and published for the chip.
+        assertEquals("tt3333333", EpisodeGuideImdbIds.get(remoteKey))
+        assertEquals("tt3333333", EpisodeGuideImdbIds.ids.value[remoteKey])
+
+        // The merged cache is persisted, so it survives an app restart on this device.
+        EpisodeGuideImdbIds.reload()
+        assertEquals("tt1111111", EpisodeGuideImdbIds.get(localKey))
+        assertEquals("tt3333333", EpisodeGuideImdbIds.get(remoteKey))
+    }
+
+    @Test
+    fun mergeFromSyncNeverWipesTheLocalCacheWithUnusablePayloads() {
+        val key = EpisodeGuideImdbIds.key("tt1234567", 1, 2)
+        EpisodeGuideImdbIds.put(key, "tt1111111")
+        val persistedBefore = ParentsGuideIndicatorStorage.loadEpisodeImdbIdsPayload()
+
+        EpisodeGuideImdbIds.mergeFromSync(null)
+        EpisodeGuideImdbIds.mergeFromSync("")
+        EpisodeGuideImdbIds.mergeFromSync("   ")
+        EpisodeGuideImdbIds.mergeFromSync("{}")
+        EpisodeGuideImdbIds.mergeFromSync("not-json")
+        // A blank remote value is unusable, so the entry never enters the cache.
+        EpisodeGuideImdbIds.mergeFromSync("""{"tt9999999:1:1":"   "}""")
+
+        assertEquals("tt1111111", EpisodeGuideImdbIds.get(key))
+        assertNull(EpisodeGuideImdbIds.get("tt9999999:1:1"))
+        assertEquals(persistedBefore, ParentsGuideIndicatorStorage.loadEpisodeImdbIdsPayload())
+    }
 }
