@@ -10,7 +10,9 @@ import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.MetaWatchProvider
 import com.nuvio.app.features.details.MoreLikeThisSource
 import com.nuvio.app.features.details.PersonDetail
+import com.nuvio.app.features.details.TitleImdbAliases
 import com.nuvio.app.features.details.WatchProviderAccessType
+import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -691,6 +693,17 @@ object TmdbMetadataService {
         }
     }
 
+    /**
+     * Remembers a content id -> IMDb title id pair discovered while enriching a meta, so artwork
+     * rendered under that content id can find the Parents Guide indicator stored by IMDb id.
+     *
+     * Kept separate from [enrichMeta] so the mapping can be verified without hitting the TMDB
+     * API; [TitleImdbAliases] itself ignores unusable ids and IMDb ids that need no alias.
+     */
+    internal fun recordTitleAlias(contentId: String, imdbId: String?) {
+        imdbId?.let { TitleImdbAliases.put(contentId = contentId, imdbId = it) }
+    }
+
     suspend fun enrichMeta(
         meta: MetaDetails,
         fallbackItemId: String,
@@ -702,6 +715,11 @@ object TmdbMetadataService {
         val tmdbId = TmdbService.ensureTmdbId(meta.id, tmdbType, fallbackImdbId = meta.imdbId)
             ?: TmdbService.ensureTmdbId(fallbackItemId, tmdbType, fallbackImdbId = meta.imdbId)
             ?: return meta
+
+        // The pair is known on both sides now, so remember it: rails and "more like this" keep
+        // rendering the title under the `tmdb:` content id while the artwork badge looks the
+        // stored indicator up by IMDb id.
+        recordTitleAlias(contentId = "tmdb:$tmdbId", imdbId = meta.imdbTitleId())
 
         val needsEpisodes = (
             settings.useEpisodes || settings.useSeasonPosters
