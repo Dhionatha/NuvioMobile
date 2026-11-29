@@ -424,8 +424,8 @@ fun MetaDetailsScreen(
     }
     // Episodes carry their own IMDb id, which only TMDB can provide, so resolve it in the
     // background as soon as an episode sheet or zoom menu opens. The content indicator appears
-    // on the Parents Guide button as soon as the id lands; failed lookups are cached by
-    // TmdbService, so this never hammers the API.
+    // on the Parents Guide button as soon as the id lands; confirmed ids are cached by
+    // TmdbService, so a resolved episode is never fetched twice.
     LaunchedEffect(selectedEpisodeForActions, displayedMeta) {
         val episode = selectedEpisodeForActions ?: return@LaunchedEffect
         val guideMeta = displayedMeta ?: return@LaunchedEffect
