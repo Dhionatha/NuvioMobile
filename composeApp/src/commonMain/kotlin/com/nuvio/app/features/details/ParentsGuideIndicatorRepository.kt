@@ -116,6 +116,37 @@ object ParentsGuideIndicatorRepository {
         ensureLoaded()
     }
 
+    /**
+     * Re-reads the two persisted indicator maps without touching the scope or any of the other
+     * device-wide settings.
+     *
+     * Used after account sync replaced the stored payloads; [onProfileChanged] cannot be used
+     * there because it also resets the scope the user chose on this device.
+     */
+    fun reloadFromStorage() {
+        ensureLoaded()
+        globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
+        profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
+        publish()
+    }
+
+    /**
+     * Replaces the persisted maps with the payloads received from account sync and republishes.
+     *
+     * A payload without any usable entry never overwrites the local map: an account blob written
+     * by a version that did not know these fields (or one that failed to decode) must not wipe
+     * the choices the user already made on this device.
+     */
+    fun applySyncPayloads(globalPayload: String?, profilePayload: String?) {
+        if (!globalPayload.isNullOrBlank() && decodePayload(globalPayload).isNotEmpty()) {
+            ParentsGuideIndicatorStorage.saveGlobalPayload(globalPayload)
+        }
+        if (!profilePayload.isNullOrBlank() && decodePayload(profilePayload).isNotEmpty()) {
+            ParentsGuideIndicatorStorage.saveProfilePayload(profilePayload)
+        }
+        reloadFromStorage()
+    }
+
     fun setScope(newScope: ParentsGuideIndicatorScope) {
         ensureLoaded()
         if (scope == newScope) return

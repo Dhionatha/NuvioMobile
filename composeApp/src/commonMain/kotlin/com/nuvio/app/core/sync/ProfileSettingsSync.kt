@@ -10,6 +10,8 @@ import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridSettingsStorage
 import com.nuvio.app.features.details.MetaScreenSettingsStorage
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsStorage
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -203,6 +205,7 @@ object ProfileSettingsSync {
             TrackingSettingsRepository.uiState.map { "trakt_settings" },
             TraktCommentsSettings.enabled.map { "trakt_comments" },
             EpisodeReleaseNotificationsRepository.uiState.map { "episode_release_alerts" },
+            ParentsGuideIndicatorRepository.indicators.map { "parents_guide_indicators" },
         )
 
         observeJob = scope.launch {
@@ -267,6 +270,12 @@ object ProfileSettingsSync {
                 continueWatchingSettingsPayload = ContinueWatchingPreferencesStorage.loadPayload().orEmpty().trim(),
                 traktSettingsPayload = TraktSettingsStorage.loadPayload().orEmpty().trim(),
                 traktCommentsSettings = TraktCommentsStorage.exportToSyncPayload(),
+                parentsGuideIndicatorsGlobalPayload = ParentsGuideIndicatorStorage.loadGlobalPayload()
+                    .orEmpty()
+                    .trim(),
+                parentsGuideIndicatorsProfilePayload = ParentsGuideIndicatorStorage.loadProfilePayload()
+                    .orEmpty()
+                    .trim(),
                 notificationsSettings = NotificationsSettingsPayload(
                     episodeReleaseAlertsEnabled = EpisodeReleaseNotificationsRepository.uiState.value.isEnabled,
                 ),
@@ -352,6 +361,11 @@ object ProfileSettingsSync {
         TraktCommentsSettings.onProfileChanged()
 
         EpisodeReleaseNotificationsRepository.applyFromSyncEnabled(blob.features.notificationsSettings.episodeReleaseAlertsEnabled)
+
+        ParentsGuideIndicatorRepository.applySyncPayloads(
+            globalPayload = blob.features.parentsGuideIndicatorsGlobalPayload,
+            profilePayload = blob.features.parentsGuideIndicatorsProfilePayload,
+        )
     }
 
     private fun ensureRepositoriesLoaded() {
@@ -370,6 +384,7 @@ object ProfileSettingsSync {
         TrackingSettingsRepository.ensureLoaded()
         TraktCommentsSettings.ensureLoaded()
         EpisodeReleaseNotificationsRepository.ensureLoaded()
+        ParentsGuideIndicatorRepository.ensureLoaded()
     }
 
     private fun buildSignature(blob: MobileProfileSettingsBlob): String =
@@ -403,6 +418,8 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("trakt_settings_payload") val traktSettingsPayload: String = "",
     @SerialName("trakt_comments_settings") val traktCommentsSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("notifications_settings") val notificationsSettings: NotificationsSettingsPayload = NotificationsSettingsPayload(),
+    @SerialName("parents_guide_indicators_global_payload") val parentsGuideIndicatorsGlobalPayload: String = "",
+    @SerialName("parents_guide_indicators_profile_payload") val parentsGuideIndicatorsProfilePayload: String = "",
 )
 
 @Serializable

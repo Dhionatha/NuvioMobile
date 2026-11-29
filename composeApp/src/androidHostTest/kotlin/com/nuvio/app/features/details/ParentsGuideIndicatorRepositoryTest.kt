@@ -180,4 +180,74 @@ class ParentsGuideIndicatorRepositoryTest {
             ParentsGuideIndicatorRepository.uiState.value.placement,
         )
     }
+
+    @Test
+    fun applySyncPayloadsImportsBothRemoteMapsAndPersistsThem() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1111111", ParentsGuideCompatibility.POSSIBLE)
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        ParentsGuideIndicatorRepository.setIndicator("tt2222222", ParentsGuideCompatibility.IDENTIFIED)
+
+        ParentsGuideIndicatorRepository.applySyncPayloads(
+            globalPayload = """{"tt3333333":"none"}""",
+            profilePayload = """{"tt4444444":"unconfirmed"}""",
+        )
+
+        // The scope stays where the user left it; only the maps are replaced.
+        assertEquals(ParentsGuideIndicatorScope.GLOBAL, ParentsGuideIndicatorRepository.uiState.value.scope)
+        assertEquals(
+            mapOf("tt3333333" to ParentsGuideCompatibility.NO_INCOMPATIBILITY),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.PROFILE)
+        assertEquals(
+            mapOf("tt4444444" to ParentsGuideCompatibility.UNCONFIRMED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+
+        // The payloads are persisted, so the remote choices survive a profile switch back.
+        assertEquals("""{"tt3333333":"none"}""", ParentsGuideIndicatorStorage.loadGlobalPayload())
+        assertEquals("""{"tt4444444":"unconfirmed"}""", ParentsGuideIndicatorStorage.loadProfilePayload())
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+        assertEquals(
+            mapOf("tt4444444" to ParentsGuideCompatibility.UNCONFIRMED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
+    fun applySyncPayloadsNeverErasesLocalChoicesWithEmptyOrUnusablePayloads() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.IDENTIFIED)
+
+        ParentsGuideIndicatorRepository.applySyncPayloads(globalPayload = "", profilePayload = null)
+        ParentsGuideIndicatorRepository.applySyncPayloads(
+            globalPayload = "{}",
+            profilePayload = "{}",
+        )
+        ParentsGuideIndicatorRepository.applySyncPayloads(
+            globalPayload = "not-json",
+            profilePayload = "   ",
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertNull(ParentsGuideIndicatorStorage.loadGlobalPayload())
+    }
+
+    @Test
+    fun reloadFromStoragePicksUpPayloadsWithoutResettingTheScope() {
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        ParentsGuideIndicatorRepository.setIndicator("tt1111111", ParentsGuideCompatibility.POSSIBLE)
+
+        ParentsGuideIndicatorRepository.reloadFromStorage()
+
+        assertEquals(ParentsGuideIndicatorScope.GLOBAL, ParentsGuideIndicatorRepository.uiState.value.scope)
+        assertEquals(
+            mapOf("tt1111111" to ParentsGuideCompatibility.POSSIBLE),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
 }
