@@ -2,6 +2,7 @@ package com.nuvio.app.features.tmdb
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.details.TitleImdbAliases
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -80,6 +81,8 @@ object TmdbService {
      * The lookup only happens when the caller explicitly asks for it (a user tap): there is no
      * bulk TMDB endpoint that exposes `external_ids` for a whole season. The result is validated
      * against the episode the app is showing, and anything that cannot be confirmed fails closed.
+     * Only a confirmed id is remembered for the session; a rejection is retried on the next
+     * request instead of poisoning later lookups.
      */
     internal suspend fun resolveEpisodeImdbId(
         seriesVideoId: String,
@@ -144,11 +147,12 @@ object TmdbService {
             EpisodeGuideResolution.Unavailable
         }
 
-        cacheMutex.withLock {
-            episodeImdbCache.putBounded(
-                key = cacheKey,
-                value = (resolution as? EpisodeGuideResolution.Available)?.imdbId,
-            )
+        // Only confirmed ids enter the cache: a rejection caused by identity data the app
+        // cannot cross-check must not poison later lookups in the same session.
+        if (resolution is EpisodeGuideResolution.Available) {
+            cacheMutex.withLock {
+                episodeImdbCache.putBounded(key = cacheKey, value = resolution.imdbId)
+            }
         }
         return resolution
     }
@@ -223,6 +227,13 @@ object TmdbService {
                 ?.trim()
                 ?.substringBefore(':')
                 ?.takeIf { it.startsWith("tt", ignoreCase = true) }
+            // Ids that are neither TMDB nor IMDb (e.g. `trakt:12`) may still be known through
+            // the alias cache, so a mapping resolved earlier (or synced from the account) can
+            // rescue the lookup.
+            ?: TitleImdbAliases.get(seriesVideoId)
+                ?.trim()
+                ?.substringBefore(':')
+                ?.takeIf { it.startsWith("tt", ignoreCase = true) }
             ?: return TmdbIdResolution.Unavailable
 
         return imdbToTmdbResolved(imdbId = imdbId, mediaType = mediaType, apiKey = apiKey)
@@ -293,9 +304,11 @@ private val GenericEpisodeTitlePatterns = listOf(
 /**
  * Compares the episode shown by the app with the episode returned by TMDB.
  *
- * An exact air-date match wins. When at least one side has no usable date, the normalized titles
- * must match and neither may be a placeholder such as `Episode 2` or `TBA`. Conflicting dates are
- * always rejected; a mismatch must not fall back to a title that happens to be equal.
+ * An exact air-date match wins; conflicting dates are always rejected. Beyond dates, only usable
+ * evidence on the expected side can reject: when the app carries neither a usable air-date nor a
+ * usable title for the episode, there is nothing TMDB's answer could contradict and the episode
+ * is accepted — the endpoint is exact for series, season and episode number. A usable expected
+ * title still has to be confirmed by an equally usable TMDB title.
  */
 internal fun episodeIdentityMatches(
     expectedTitle: String?,
@@ -311,9 +324,13 @@ internal fun episodeIdentityMatches(
 
     val expected = normalizeEpisodeTitle(expectedTitle)
     val actual = normalizeEpisodeTitle(actualTitle)
-    if (expected.isBlank() || actual.isBlank()) return false
-    if (isGenericEpisodeTitle(expected) || isGenericEpisodeTitle(actual)) return false
-    return expected == actual
+    val expectedUsable = !isGenericEpisodeTitle(expected)
+    val actualUsable = !isGenericEpisodeTitle(actual)
+    if (expectedUsable && actualUsable) return expected == actual
+    // No usable evidence on the expected side: nothing to contradict, accept the exact result.
+    if (!expectedUsable && expectedDate == null) return true
+    // The expected side carries evidence TMDB did not confirm (or contradicted above).
+    return false
 }
 
 internal fun normalizeIsoAirDate(value: String?): String? =

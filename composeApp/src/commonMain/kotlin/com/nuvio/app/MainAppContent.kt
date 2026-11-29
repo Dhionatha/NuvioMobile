@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -310,6 +312,9 @@ internal fun MainAppContent(
         var selectedContinueWatchingZoomAnchor by remember { mutableStateOf<PosterZoomAnchor?>(null) }
         var episodeGuideUnavailableKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
         var showContinueWatchingGuideIndicatorPicker by remember { mutableStateOf(false) }
+        // True while a long-press resolves the episode id on demand, so the Parents Guide action
+        // can show the same spinner the details episode sheet shows.
+        var continueWatchingGuidePickerResolving by remember { mutableStateOf(false) }
         val parentsGuideIndicators by ParentsGuideIndicatorRepository.uiState.collectAsStateWithLifecycle()
         // Collect the episode id cache so the Parents Guide button updates as soon as an id lands.
         val episodeGuideImdbIds by remember {
@@ -335,7 +340,9 @@ internal fun MainAppContent(
                 fallbackImdbId = null,
                 seasonNumber = season,
                 episodeNumber = episode,
-                expectedTitle = item.episodeTitle,
+                // The progress title is not safe to compare across languages, so the identity
+                // check falls back to the air-date (when the progress knows one).
+                expectedTitle = null,
                 expectedAirDate = item.released,
                 language = TmdbSettingsRepository.snapshot().language,
             )
@@ -973,7 +980,9 @@ internal fun MainAppContent(
                         fallbackImdbId = null,
                         seasonNumber = season,
                         episodeNumber = episode,
-                        expectedTitle = item.episodeTitle,
+                        // The progress title is not safe to compare across languages, so the
+                        // identity check falls back to the air-date (when known).
+                        expectedTitle = null,
                         expectedAirDate = item.released,
                         language = TmdbSettingsRepository.snapshot().language,
                     )
@@ -996,6 +1005,68 @@ internal fun MainAppContent(
 
                     EpisodeGuideResolution.Failed ->
                         NuvioToastController.show(parentsGuideUnavailableText)
+                }
+            }
+        }
+
+        /**
+         * Long-press on the Parents Guide action of a continue-watching entry: choose the content
+         * indicator for its episode.
+         *
+         * A cached IMDb id opens the picker right away; otherwise the id is resolved through TMDB
+         * first (the action shows a spinner while that runs) and the picker opens when it lands —
+         * the same flow the details episode sheet uses.
+         */
+        fun requestContinueWatchingGuideIndicatorPicker(item: ContinueWatchingItem) {
+            val season = item.seasonNumber ?: return
+            val episode = item.episodeNumber ?: return
+            if (continueWatchingGuidePickerResolving) return
+            val key = EpisodeGuideImdbIds.key(item.parentMetaId, season, episode)
+            if (EpisodeGuideImdbIds.get(key) != null) {
+                showContinueWatchingGuideIndicatorPicker = true
+                return
+            }
+            if (continueWatchingParentsGuideKey(item, season, episode) in episodeGuideUnavailableKeys) {
+                NuvioToastController.show(parentsGuideUnavailableText)
+                return
+            }
+            coroutineScope.launch {
+                continueWatchingGuidePickerResolving = true
+                try {
+                    when (
+                        val resolution = TmdbService.resolveEpisodeImdbId(
+                            seriesVideoId = item.parentMetaId,
+                            mediaType = item.parentMetaType,
+                            fallbackImdbId = null,
+                            seasonNumber = season,
+                            episodeNumber = episode,
+                            // The progress title is not safe to compare across languages, so the
+                            // identity check falls back to the air-date (when known).
+                            expectedTitle = null,
+                            expectedAirDate = item.released,
+                            language = TmdbSettingsRepository.snapshot().language,
+                        )
+                    ) {
+                        is EpisodeGuideResolution.Available -> {
+                            // Cache the id so later long-presses open the picker instantly.
+                            EpisodeGuideImdbIds.put(key, resolution.imdbId)
+                            // Only pop the picker if this entry is still on screen.
+                            if (selectedContinueWatchingForActions != null) {
+                                showContinueWatchingGuideIndicatorPicker = true
+                            }
+                        }
+
+                        EpisodeGuideResolution.Unavailable -> {
+                            episodeGuideUnavailableKeys =
+                                episodeGuideUnavailableKeys + continueWatchingParentsGuideKey(item, season, episode)
+                            NuvioToastController.show(parentsGuideUnavailableText)
+                        }
+
+                        EpisodeGuideResolution.Failed ->
+                            NuvioToastController.show(parentsGuideUnavailableText)
+                    }
+                } finally {
+                    continueWatchingGuidePickerResolving = false
                 }
             }
         }
@@ -2050,21 +2121,28 @@ internal fun MainAppContent(
                                             icon = Icons.Rounded.FamilyRestroom,
                                             label = stringResource(Res.string.details_parents_guide_button),
                                             onSelected = { openContinueWatchingParentsGuide(item) },
-                                            onLongClick = if (guideImdbId != null) {
-                                                { showContinueWatchingGuideIndicatorPicker = true }
-                                            } else {
-                                                null
-                                            },
-                                            trailingContent = if (guideIndicator != null) {
-                                                {
-                                                    ParentsGuideCompatibilityIcon(
-                                                        state = guideIndicator,
-                                                        contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
-                                                        iconSize = 20.dp,
-                                                    )
+                                            onLongClick = { requestContinueWatchingGuideIndicatorPicker(item) },
+                                            trailingContent = when {
+                                                guideIndicator != null -> {
+                                                    {
+                                                        ParentsGuideCompatibilityIcon(
+                                                            state = guideIndicator,
+                                                            contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                                            iconSize = 20.dp,
+                                                        )
+                                                    }
                                                 }
-                                            } else {
-                                                null
+
+                                                continueWatchingGuidePickerResolving -> {
+                                                    {
+                                                        CircularProgressIndicator(
+                                                            modifier = Modifier.size(20.dp),
+                                                            strokeWidth = 2.dp,
+                                                        )
+                                                    }
+                                                }
+
+                                                else -> null
                                             },
                                         ),
                                     )
@@ -2109,6 +2187,7 @@ internal fun MainAppContent(
                             onDismissed = {
                                 selectedContinueWatchingForActions = null
                                 selectedContinueWatchingZoomAnchor = null
+                                showContinueWatchingGuideIndicatorPicker = false
                             },
                         )
                     }
@@ -2141,6 +2220,10 @@ internal fun MainAppContent(
                 onOpenParentsGuide = selectedContinueWatchingForActions
                     ?.takeIf(::canOpenContinueWatchingParentsGuide)
                     ?.let { item -> { openContinueWatchingParentsGuide(item) } },
+                onRequestParentsGuideIndicator = selectedContinueWatchingForActions
+                    ?.takeIf(::canOpenContinueWatchingParentsGuide)
+                    ?.let { item -> { requestContinueWatchingGuideIndicatorPicker(item) } },
+                parentsGuideIndicatorResolving = continueWatchingGuidePickerResolving,
                 parentsGuideImdbId = selectedContinueWatchingForActions
                     ?.let(::continueWatchingGuideImdbIdFor),
                 onPlayManually = selectedContinueWatchingForActions

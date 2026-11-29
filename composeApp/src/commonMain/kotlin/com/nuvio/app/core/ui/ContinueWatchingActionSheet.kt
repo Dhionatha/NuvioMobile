@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.rounded.FamilyRestroom
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,10 +23,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +36,6 @@ import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.cloudLibraryDisplayArtworkUrl
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
-import com.nuvio.app.features.details.components.ParentsGuideIndicatorPicker
 import com.nuvio.app.features.details.components.parentsGuideCompatibilityLabel
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
 import kotlinx.coroutines.launch
@@ -61,6 +58,8 @@ fun NuvioContinueWatchingActionSheet(
     onOpenDetails: () -> Unit,
     onStartFromBeginning: (() -> Unit)? = null,
     onOpenParentsGuide: (() -> Unit)? = null,
+    onRequestParentsGuideIndicator: (() -> Unit)? = null,
+    parentsGuideIndicatorResolving: Boolean = false,
     parentsGuideImdbId: String? = null,
     onPlayManually: (() -> Unit)? = null,
     onMarkWatched: (() -> Unit)? = null,
@@ -103,37 +102,36 @@ fun NuvioContinueWatchingActionSheet(
             }
             if (onOpenParentsGuide != null) {
                 val guideIndicator = parentsGuideImdbId?.let { guideIndicatorState.indicators[it] }
-                var showGuideIndicatorPicker by remember(parentsGuideImdbId) {
-                    mutableStateOf(false)
-                }
                 NuvioBottomSheetActionRow(
                     icon = Icons.Rounded.FamilyRestroom,
                     title = stringResource(Res.string.details_parents_guide_button),
                     onClick = { dismissAfter(onOpenParentsGuide) },
-                    onLongClick = if (parentsGuideImdbId != null) {
-                        { showGuideIndicatorPicker = true }
-                    } else {
-                        null
-                    },
-                    trailingContent = if (guideIndicator != null) {
-                        {
-                            ParentsGuideCompatibilityIcon(
-                                state = guideIndicator,
-                                contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
-                                iconSize = 20.dp,
-                            )
+                    // The long-press always works: the host resolves the episode id on demand
+                    // when it is not cached yet and opens the picker once it lands.
+                    onLongClick = onRequestParentsGuideIndicator,
+                    trailingContent = when {
+                        guideIndicator != null -> {
+                            {
+                                ParentsGuideCompatibilityIcon(
+                                    state = guideIndicator,
+                                    contentDescription = parentsGuideCompatibilityLabel(guideIndicator),
+                                    iconSize = 20.dp,
+                                )
+                            }
                         }
-                    } else {
-                        null
+
+                        parentsGuideIndicatorResolving -> {
+                            {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
+                        }
+
+                        else -> null
                     },
                 )
-                if (showGuideIndicatorPicker && parentsGuideImdbId != null) {
-                    ParentsGuideIndicatorPicker(
-                        imdbId = parentsGuideImdbId,
-                        indicator = guideIndicator,
-                        onDismiss = { showGuideIndicatorPicker = false },
-                    )
-                }
             }
             if (showManualPlayOption && onPlayManually != null) {
                 NuvioBottomSheetActionRow(

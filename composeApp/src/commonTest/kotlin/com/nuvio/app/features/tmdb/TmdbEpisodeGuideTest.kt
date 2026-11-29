@@ -52,12 +52,14 @@ class TmdbEpisodeGuideTest {
     }
 
     @Test
-    fun genericEpisodeTitlesNeverValidate() {
+    fun genericAppSideTitlesCannotRejectTheExactResult() {
         val genericTitles = listOf("Episode 2", "Ep 2", "Ep. 2", "E2", "TBA", "TBD", "2", "Episode")
         genericTitles.forEach { title ->
-            assertFalse(episodeIdentityMatches(title, null, title, null), title)
+            // The app side carries no usable evidence, so the exact endpoint result stands.
+            assertTrue(episodeIdentityMatches(title, null, title, null), title)
+            assertTrue(episodeIdentityMatches(title, null, "The Real Title", null), title)
+            // A usable app-side title still has to be confirmed by TMDB.
             assertFalse(episodeIdentityMatches("The Real Title", null, title, null), title)
-            assertFalse(episodeIdentityMatches(title, null, "The Real Title", null), title)
         }
     }
 
@@ -68,10 +70,20 @@ class TmdbEpisodeGuideTest {
     }
 
     @Test
-    fun blankOrMissingTitlesFailClosed() {
-        assertFalse(episodeIdentityMatches(null, null, "Pilot", null))
+    fun missingAppSideEvidenceAcceptsAndUnconfirmedAppSideEvidenceFails() {
+        // Continue-watching entries often carry neither title nor date: the TMDB endpoint is
+        // exact for series, season and episode, so there is nothing to contradict.
+        assertTrue(episodeIdentityMatches(null, null, "Pilot", null))
+        assertTrue(episodeIdentityMatches(null, null, "Pilot", "2008-01-20"))
+        assertTrue(episodeIdentityMatches("   ", null, "Pilot", null))
+        assertTrue(episodeIdentityMatches(null, null, null, null))
+        // A usable app-side title that TMDB cannot confirm still fails closed.
         assertFalse(episodeIdentityMatches("Pilot", null, null, null))
-        assertFalse(episodeIdentityMatches("   ", null, "Pilot", null))
+        assertFalse(episodeIdentityMatches("Pilot", null, "   ", null))
+        assertFalse(episodeIdentityMatches("Pilot", null, "Episode 2", null))
+        // An app-side air-date that TMDB did not return cannot be confirmed either.
+        assertFalse(episodeIdentityMatches(null, "2008-01-20", "Pilot", null))
+        assertFalse(episodeIdentityMatches(null, "2008-01-20", null, null))
     }
 
     @Test
