@@ -391,10 +391,11 @@ object MetaDetailsRepository {
         metaScreenSettingsFingerprint: String,
     ) {
         // The loaded meta may already know the IMDb id behind a content id the rails render
-        // (e.g. an addon echoing `tmdb:`/`trakt:` ids). Skipped automatically when the fallback
-        // id is an IMDb id itself, which needs no alias.
+        // (e.g. an addon echoing `tmdb:`/`trakt:` ids). Skipped automatically when the id itself
+        // is an IMDb id, which needs no alias.
         meta.imdbTitleId()?.let { imdbId ->
             TitleImdbAliases.put(contentId = fallbackItemId, imdbId = imdbId)
+            TitleImdbAliases.put(contentId = meta.id, imdbId = imdbId)
         }
 
         val cachedEntry = CachedMetaEntry(baseMeta = meta)
