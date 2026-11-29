@@ -86,4 +86,43 @@ class TitleImdbAliasesTest {
 
         assertNull(TitleImdbAliases.get("   "))
     }
+
+    @Test
+    fun mergeFromSyncImportsRemoteAliasesWithoutReplacingLocalOnes() {
+        TitleImdbAliases.put(contentId = "tmdb:100", imdbId = "tt0133093")
+
+        TitleImdbAliases.mergeFromSync(
+            """{"tmdb:100":"tt0111161","tmdb:200":"tt0068646"}""",
+        )
+
+        // An alias resolved on this device wins over the account's conflicting value.
+        assertEquals("tt0133093", TitleImdbAliases.get("tmdb:100"))
+        // The alias this device never saw is imported and published for the artwork badge.
+        assertEquals("tt0068646", TitleImdbAliases.get("tmdb:200"))
+        assertEquals("tt0068646", TitleImdbAliases.aliases.value["tmdb:200"])
+
+        // The merged cache is persisted, so it survives an app restart on this device.
+        TitleImdbAliases.reload()
+        assertEquals("tt0133093", TitleImdbAliases.get("tmdb:100"))
+        assertEquals("tt0068646", TitleImdbAliases.get("tmdb:200"))
+    }
+
+    @Test
+    fun mergeFromSyncNeverWipesTheLocalCacheWithUnusablePayloads() {
+        TitleImdbAliases.put(contentId = "tmdb:100", imdbId = "tt0133093")
+        val persistedBefore = ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload()
+
+        TitleImdbAliases.mergeFromSync(null)
+        TitleImdbAliases.mergeFromSync("")
+        TitleImdbAliases.mergeFromSync("   ")
+        TitleImdbAliases.mergeFromSync("{}")
+        TitleImdbAliases.mergeFromSync("not-json")
+        // Unusable remote entries (bad value, IMDb id as key) never enter the cache.
+        TitleImdbAliases.mergeFromSync("""{"tmdb:200":"987654","tt0133093":"tt0944947"}""")
+
+        assertEquals("tt0133093", TitleImdbAliases.get("tmdb:100"))
+        assertNull(TitleImdbAliases.get("tmdb:200"))
+        assertNull(TitleImdbAliases.get("tt0133093"))
+        assertEquals(persistedBefore, ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload())
+    }
 }
