@@ -105,6 +105,19 @@ object TitleImdbAliases {
         ParentsGuideIndicatorStorage.saveTitleImdbAliasesPayload(encode(updated))
     }
 
+    /**
+     * Encodes only the aliases whose target IMDb id has a stored indicator — what account sync
+     * uploads.
+     *
+     * The local cache keeps every resolved pair (the badge needs them as soon as an indicator is
+     * chosen), but a remote device can only ever show a badge for an id that carries an indicator,
+     * so entries pointing at ids without one are dead weight in the account blob.
+     */
+    fun payloadForSync(indicatorIds: Set<String>): String {
+        ensureLoaded()
+        return encode(cachedAliases.filterValues { it in indicatorIds })
+    }
+
     private fun decode(payload: String?): Map<String, String> {
         if (payload.isNullOrBlank()) return emptyMap()
         return runCatching {

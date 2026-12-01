@@ -101,6 +101,19 @@ object EpisodeGuideImdbIds {
         ParentsGuideIndicatorStorage.saveEpisodeImdbIdsPayload(encode(updated))
     }
 
+    /**
+     * Encodes only the episode ids whose IMDb id has a stored indicator — what account sync
+     * uploads.
+     *
+     * The local cache keeps every resolved episode (the badge needs it as soon as an indicator is
+     * chosen), but a remote device can only ever show a badge for an id that carries an indicator,
+     * so entries pointing at ids without one are dead weight in the account blob.
+     */
+    fun payloadForSync(indicatorIds: Set<String>): String {
+        ensureLoaded()
+        return encode(cachedIds.filterValues { it in indicatorIds })
+    }
+
     private fun decode(payload: String?): Map<String, String> {
         if (payload.isNullOrBlank()) return emptyMap()
         return runCatching {
