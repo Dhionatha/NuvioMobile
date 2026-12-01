@@ -162,7 +162,7 @@ private val HeroGuideToRatingSpacing = 14.dp
 
 /**
  * Guide icon plus the user's content indicator, mirroring [com.nuvio.app.features.details.components.ParentsGuideArtworkBadge]
- * without its pill background so it blends into the hero's meta rows.
+ * so both render the icons directly with no pill background.
  */
 @Composable
 private fun HeroGuideIndicator(indicator: ParentsGuideCompatibility) {
