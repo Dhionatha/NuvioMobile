@@ -238,6 +238,27 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
+    fun allIndicatorIdsUnionsBothScopeMaps() {
+        ParentsGuideIndicatorRepository.setIndicator("tt1111111", ParentsGuideCompatibility.POSSIBLE)
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        ParentsGuideIndicatorRepository.setIndicator("tt2222222", ParentsGuideCompatibility.IDENTIFIED)
+
+        // An id flagged in either scope qualifies for the synced id caches: both maps travel in
+        // the same account blob, so the non-active one is just as useful on a remote device.
+        assertEquals(
+            setOf("tt1111111", "tt2222222"),
+            ParentsGuideIndicatorRepository.allIndicatorIds(),
+        )
+    }
+
+    @Test
+    fun allIndicatorIdsIsEmptyWithNoChoices() {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+
+        assertEquals(emptySet(), ParentsGuideIndicatorRepository.allIndicatorIds())
+    }
+
+    @Test
     fun reloadFromStoragePicksUpPayloadsWithoutResettingTheScope() {
         ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
         ParentsGuideIndicatorRepository.setIndicator("tt1111111", ParentsGuideCompatibility.POSSIBLE)

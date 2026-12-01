@@ -280,12 +280,15 @@ object ProfileSettingsSync {
                 parentsGuideIndicatorsProfilePayload = ParentsGuideIndicatorStorage.loadProfilePayload()
                     .orEmpty()
                     .trim(),
-                parentsGuideTitleAliasesPayload = ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload()
-                    .orEmpty()
-                    .trim(),
-                parentsGuideEpisodeImdbIdsPayload = ParentsGuideIndicatorStorage.loadEpisodeImdbIdsPayload()
-                    .orEmpty()
-                    .trim(),
+                // Only id-cache entries that resolve to an id with an indicator are uploaded: a
+                // remote device can only ever show a badge for those, everything else is dead
+                // weight in the account blob. The local caches stay complete.
+                parentsGuideTitleAliasesPayload = TitleImdbAliases.payloadForSync(
+                    ParentsGuideIndicatorRepository.allIndicatorIds(),
+                ),
+                parentsGuideEpisodeImdbIdsPayload = EpisodeGuideImdbIds.payloadForSync(
+                    ParentsGuideIndicatorRepository.allIndicatorIds(),
+                ),
                 notificationsSettings = NotificationsSettingsPayload(
                     episodeReleaseAlertsEnabled = EpisodeReleaseNotificationsRepository.uiState.value.isEnabled,
                 ),

@@ -84,6 +84,30 @@ class EpisodeGuideImdbIdsTest {
     }
 
     @Test
+    fun payloadForSyncKeepsOnlyEpisodesWhoseIdHasAnIndicator() {
+        val flagged = EpisodeGuideImdbIds.key("tt1234567", 1, 2)
+        val unflagged = EpisodeGuideImdbIds.key("tt1234567", 1, 3)
+        EpisodeGuideImdbIds.put(flagged, "tt7654321")
+        EpisodeGuideImdbIds.put(unflagged, "tt7654322")
+
+        val payload = EpisodeGuideImdbIds.payloadForSync(setOf("tt7654321"))
+
+        // Only the episode whose own IMDb id carries an indicator goes to the account — the
+        // series' id is irrelevant here, episodes are keyed independently.
+        assertEquals("""{"$flagged":"tt7654321"}""", payload)
+        // The local cache keeps both, so the badge appears the moment an indicator is chosen.
+        assertEquals("tt7654322", EpisodeGuideImdbIds.get(unflagged))
+    }
+
+    @Test
+    fun payloadForSyncIsEmptyWhenNoIdHasAnIndicator() {
+        val key = EpisodeGuideImdbIds.key("tt1234567", 1, 2)
+        EpisodeGuideImdbIds.put(key, "tt7654321")
+
+        assertEquals("{}", EpisodeGuideImdbIds.payloadForSync(emptySet()))
+    }
+
+    @Test
     fun mergeFromSyncNeverWipesTheLocalCacheWithUnusablePayloads() {
         val key = EpisodeGuideImdbIds.key("tt1234567", 1, 2)
         EpisodeGuideImdbIds.put(key, "tt1111111")

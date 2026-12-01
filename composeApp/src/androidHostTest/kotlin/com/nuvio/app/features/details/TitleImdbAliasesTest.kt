@@ -108,6 +108,27 @@ class TitleImdbAliasesTest {
     }
 
     @Test
+    fun payloadForSyncKeepsOnlyAliasesPointingAtAnIndicator() {
+        TitleImdbAliases.put(contentId = "tmdb:100", imdbId = "tt0133093")
+        TitleImdbAliases.put(contentId = "tmdb:200", imdbId = "tt0068646")
+
+        val payload = TitleImdbAliases.payloadForSync(setOf("tt0133093"))
+
+        // Only the alias whose target carries an indicator goes to the account…
+        assertEquals("""{"tmdb:100":"tt0133093"}""", payload)
+        // …while the local cache keeps everything: the badge needs the pair as soon as the user
+        // picks an indicator for the other title too.
+        assertEquals("tt0068646", TitleImdbAliases.get("tmdb:200"))
+    }
+
+    @Test
+    fun payloadForSyncIsEmptyWhenNoIdHasAnIndicator() {
+        TitleImdbAliases.put(contentId = "tmdb:100", imdbId = "tt0133093")
+
+        assertEquals("{}", TitleImdbAliases.payloadForSync(emptySet()))
+    }
+
+    @Test
     fun mergeFromSyncNeverWipesTheLocalCacheWithUnusablePayloads() {
         TitleImdbAliases.put(contentId = "tmdb:100", imdbId = "tt0133093")
         val persistedBefore = ParentsGuideIndicatorStorage.loadTitleImdbAliasesPayload()
