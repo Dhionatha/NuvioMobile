@@ -211,6 +211,19 @@ object ParentsGuideIndicatorRepository {
         publish()
     }
 
+    /**
+     * Every IMDb id that has a stored indicator, in **either** scope.
+     *
+     * Used by account sync to decide which id-cache entries are worth uploading: an alias or
+     * episode id only matters remotely if some synced indicator map can consume it, and both the
+     * global and the profile map travel in the same blob — so an id flagged in the non-active
+     * scope still qualifies.
+     */
+    fun allIndicatorIds(): Set<String> {
+        ensureLoaded()
+        return globalIndicators.keys + profileIndicators.keys
+    }
+
     private fun activeIndicators(): Map<String, ParentsGuideCompatibility> = when (scope) {
         ParentsGuideIndicatorScope.GLOBAL -> globalIndicators
         ParentsGuideIndicatorScope.PROFILE -> profileIndicators
