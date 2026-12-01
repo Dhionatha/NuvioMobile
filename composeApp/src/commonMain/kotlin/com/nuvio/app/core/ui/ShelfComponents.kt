@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
+import com.nuvio.app.features.details.components.ParentsGuideArtworkBadgeCornerInset
 import com.nuvio.app.features.details.components.ParentsGuideArtworkBadgeHeight
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.home_view_all
@@ -226,9 +227,10 @@ fun NuvioPosterCard(
                             start = NuvioTokens.Space.s10,
                             end = NuvioTokens.Space.s10,
                             top = NuvioTokens.Space.s10,
-                            // Lift the logo/title clear of the badge, which hugs the bottom edge.
+                            // Lift the logo/title clear of the badge, which sits in the bottom-left
+                            // corner inset from the edges.
                             bottom = if (parentsGuideIndicator != null) {
-                                NuvioTokens.Space.s4 +
+                                ParentsGuideArtworkBadgeCornerInset +
                                     ParentsGuideArtworkBadgeHeight +
                                     NuvioTokens.Space.s4
                             } else {
@@ -267,8 +269,8 @@ fun NuvioPosterCard(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(
-                            start = NuvioTokens.Space.s10,
-                            bottom = NuvioTokens.Space.s4,
+                            start = ParentsGuideArtworkBadgeCornerInset,
+                            bottom = ParentsGuideArtworkBadgeCornerInset,
                         ),
                 )
             }

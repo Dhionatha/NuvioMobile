@@ -1,11 +1,8 @@
 package com.nuvio.app.features.details.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FamilyRestroom
 import androidx.compose.material3.Icon
@@ -15,8 +12,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.details.EpisodeGuideImdbIds
@@ -29,17 +26,36 @@ import com.nuvio.app.features.details.imdbTitleId
 import com.nuvio.app.features.home.MetaPreview
 
 /**
- * Height of the artwork badge (icon plus vertical padding) at the default icon size.
+ * Height of the artwork badge (icon only — it has no pill background) at the default icon size.
  *
  * Used by artwork overlays to keep titles and logos clear of the badge.
  */
-internal val ParentsGuideArtworkBadgeHeight = 20.dp
+internal val ParentsGuideArtworkBadgeHeight = 14.dp
+
+/**
+ * Inset that keeps the badge's icons clear of the artwork's rounded corner.
+ *
+ * Covers are clipped to a rounded rectangle (12dp radius by default), and that arc slices
+ * through the bottom-left corner where the badge sits flush. A few dp on each edge moves the
+ * icons just outside the arc without visibly detaching them from the corner.
+ */
+internal val ParentsGuideArtworkBadgeCornerInset = 4.dp
+
+/**
+ * Test handle for the badge row.
+ *
+ * The badge row carries no semantics of its own — only the icons inside it do — so layout tests
+ * that care about the row's exact placement would otherwise resolve to a single icon.
+ */
+internal const val ParentsGuideArtworkBadgeTag = "parents-guide-artwork-badge"
 
 /**
  * Compact artwork badge that pairs the Parents Guide icon with the user's content indicator.
  *
  * It is only rendered for evaluated items: the indicator is never inferred from the guide data,
  * so a title without a stored choice shows no badge at all.
+ *
+ * Like `HeroGuideIndicator`, the icons sit directly on the artwork with no pill background.
  */
 @Composable
 internal fun ParentsGuideArtworkBadge(
@@ -48,10 +64,7 @@ internal fun ParentsGuideArtworkBadge(
     iconSize: Dp = 14.dp,
 ) {
     Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color.Black.copy(alpha = 0.65f))
-            .padding(horizontal = 5.dp, vertical = 3.dp),
+        modifier = modifier.testTag(ParentsGuideArtworkBadgeTag),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -119,8 +132,8 @@ internal fun rememberArtworkBadgeEnabled(): Boolean {
 /**
  * Whether the Parents Guide icon accompanies the indicator on artwork badges.
  *
- * Independent of [rememberArtworkBadgeEnabled]: the artwork toggle hides the whole pill, this one
- * only hides the `FamilyRestroom` icon inside it so the content indicator can stand alone.
+ * Independent of [rememberArtworkBadgeEnabled]: the artwork toggle hides the whole badge, this
+ * one only hides the `FamilyRestroom` icon inside it so the content indicator can stand alone.
  */
 @Composable
 internal fun rememberArtworkGuideIconEnabled(): Boolean {

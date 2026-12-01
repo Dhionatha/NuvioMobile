@@ -34,6 +34,7 @@ import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.features.details.components.ParentsGuideArtworkBadge
+import com.nuvio.app.features.details.components.ParentsGuideArtworkBadgeCornerInset
 import com.nuvio.app.features.details.components.parentsGuideIndicatorFor
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
@@ -169,7 +170,10 @@ private fun PosterGridTile(
                     indicator = indicator,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(6.dp),
+                        .padding(
+                            start = ParentsGuideArtworkBadgeCornerInset,
+                            bottom = ParentsGuideArtworkBadgeCornerInset,
+                        ),
                 )
             }
         }
