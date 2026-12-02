@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioInputField
 import com.nuvio.app.core.ui.NuvioPrimaryButton
 import com.nuvio.app.core.ui.NuvioScreen
@@ -48,6 +51,8 @@ import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.themePalette
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorScope
 import com.nuvio.app.features.membership.CosmeticEntitlement
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.ProfileBackgroundRepository
@@ -510,6 +515,8 @@ private fun ProfileIdentityCard(
                 checked = usesPrimaryAddons,
                 onCheckedChange = onUsesPrimaryAddonsChange,
             )
+
+            ProfileScopeRow()
         }
     }
 }
@@ -553,6 +560,64 @@ private fun ProfileOptionRow(
                 uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant,
             ),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProfileScopeRow() {
+    val guideIndicatorState by remember {
+        ParentsGuideIndicatorRepository.ensureLoaded()
+        ParentsGuideIndicatorRepository.uiState
+    }.collectAsStateWithLifecycle()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(Res.string.settings_parents_guide_indicator_scope),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(Res.string.settings_parents_guide_indicator_scope_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ParentsGuideIndicatorScope.entries.forEach { scope ->
+                Chip(
+                    label = stringResource(
+                        when (scope) {
+                            ParentsGuideIndicatorScope.PROFILE ->
+                                Res.string.settings_parents_guide_indicator_scope_profile
+                            ParentsGuideIndicatorScope.GLOBAL ->
+                                Res.string.settings_parents_guide_indicator_scope_global
+                        },
+                    ),
+                    selected = guideIndicatorState.scope == scope,
+                    onClick = { ParentsGuideIndicatorRepository.setScope(scope) },
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                when (guideIndicatorState.scope) {
+                    ParentsGuideIndicatorScope.PROFILE ->
+                        Res.string.settings_parents_guide_indicator_scope_profile
+                    ParentsGuideIndicatorScope.GLOBAL ->
+                        Res.string.settings_parents_guide_indicator_scope_global
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
