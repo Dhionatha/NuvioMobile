@@ -17,10 +17,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.core.ui.PosterCardStyleUiState
+import com.nuvio.app.features.details.MetaScreenSettingsUiState
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
+import com.nuvio.app.features.details.ParentsGuideIndicatorScope
+import com.nuvio.app.features.details.ParentsGuideIndicatorStorage
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsUiState
+import com.nuvio.app.features.profiles.ProfileScopeRow
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,12 +54,16 @@ class SettingsPagesTest {
         ThemeSettingsStorage.initialize(context)
         ThemeSettingsRepository.clearLocalState()
         ThemeSettingsRepository.ensureLoaded()
+        context.getSharedPreferences("nuvio_parents_guide_indicators", Context.MODE_PRIVATE).edit().clear().commit()
+        ParentsGuideIndicatorStorage.initialize(context)
+        ParentsGuideIndicatorRepository.onProfileChanged()
     }
 
     @AfterTest
     fun clearState() {
         PlayerSettingsRepository.clearLocalState()
         ThemeSettingsRepository.clearLocalState()
+        ParentsGuideIndicatorRepository.onProfileChanged()
     }
 
     @Test
@@ -235,15 +245,70 @@ class SettingsPagesTest {
                 "liquid-glass" to SettingsPage.Layout,
                 "navigation-bar" to SettingsPage.Layout,
                 "app-icon" to SettingsPage.Appearance,
+                "meta-parents-guide-artwork" to SettingsPage.PosterCustomization,
+                "meta-parents-guide-artwork-icon" to SettingsPage.PosterCustomization,
             ).forEach { (key, page) ->
                 assertEquals(SettingsSearchTarget.Page(page), entries.single { it.key == key }.target)
             }
             assertEquals("Services", entries.single { it.key == "tracking" }.category)
+            assertTrue(entries.none { it.key == "meta-parents-guide-scope" })
             PlayerSettingsRepository.setAndroidPlaybackEngine(AndroidPlaybackEngine.Libmpv)
         }
         compose.runOnIdle {
             assertTrue(entries.none { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackBuffer) })
             assertTrue(entries.any { it.target == SettingsSearchTarget.Page(SettingsPage.PlaybackVideo) })
         }
+    }
+
+    @Test
+    fun posterCardStylePageHoldsTheArtworkIndicatorToggles() {
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    posterCustomizationSettingsContent(
+                        isTablet = false,
+                        uiState = PosterCardStyleUiState(),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Indicator on artwork").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Guide icon on artwork").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun detailPageKeepsOnlyTheDetailScopedGuideOptions() {
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    metaScreenSettingsContent(isTablet = false, uiState = MetaScreenSettingsUiState())
+                }
+            }
+        }
+        compose.onNodeWithText("IMDb Parents Guide").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Indicator placement").assertIsDisplayed()
+        compose.onNodeWithText("Content indicator").assertDoesNotExist()
+        compose.onNodeWithText("Indicator on artwork").assertDoesNotExist()
+        compose.onNodeWithText("Guide icon on artwork").assertDoesNotExist()
+    }
+
+    @Test
+    fun profileEditShowsTheIndicatorScopeBelowPrimaryAddons() {
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item { ProfileScopeRow() }
+                }
+            }
+        }
+        compose.onNodeWithText("Content indicator").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(
+            "Choose where your Parents Guide content indicators are saved. Switching keeps both sets of choices.",
+        ).assertIsDisplayed()
+        assertEquals(ParentsGuideIndicatorScope.PROFILE, ParentsGuideIndicatorRepository.uiState.value.scope)
+        compose.onNode(hasText("All profiles") and hasClickAction()).performClick()
+        assertEquals(ParentsGuideIndicatorScope.GLOBAL, ParentsGuideIndicatorRepository.uiState.value.scope)
+        compose.onNode(hasText("Per profile") and hasClickAction()).performClick()
+        assertEquals(ParentsGuideIndicatorScope.PROFILE, ParentsGuideIndicatorRepository.uiState.value.scope)
     }
 }
