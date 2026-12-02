@@ -65,7 +65,6 @@ import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
 import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
-import com.nuvio.app.features.details.ParentsGuideIndicatorScope
 import com.nuvio.app.features.details.ParentsGuideOverlay
 import com.nuvio.app.features.details.WatchProviderOfferCategory
 import com.nuvio.app.supportsPosterNavigationMotion
@@ -134,20 +133,12 @@ import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order
 import nuvio.composeapp.generated.resources.settings_meta_watch_provider_order_description
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch
 import nuvio.composeapp.generated.resources.settings_meta_where_to_watch_description
-import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge
-import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge_description
-import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon
-import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button
 import nuvio.composeapp.generated.resources.settings_parents_guide_floating_button_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_beside
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_description
 import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_placement_on_button
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_description
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_global
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_profile
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
@@ -224,35 +215,6 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     ParentsGuideIndicatorRepository.uiState
                 }.collectAsStateWithLifecycle()
                 SettingsChipRow(
-                    title = stringResource(Res.string.settings_parents_guide_indicator_scope),
-                    description = stringResource(Res.string.settings_parents_guide_indicator_scope_description),
-                    isTablet = isTablet,
-                    footer = stringResource(
-                        when (guideIndicatorState.scope) {
-                            ParentsGuideIndicatorScope.PROFILE ->
-                                Res.string.settings_parents_guide_indicator_scope_profile
-                            ParentsGuideIndicatorScope.GLOBAL ->
-                                Res.string.settings_parents_guide_indicator_scope_global
-                        },
-                    ),
-                ) {
-                    ParentsGuideIndicatorScope.entries.forEach { scope ->
-                        Chip(
-                            label = stringResource(
-                                when (scope) {
-                                    ParentsGuideIndicatorScope.PROFILE ->
-                                        Res.string.settings_parents_guide_indicator_scope_profile
-                                    ParentsGuideIndicatorScope.GLOBAL ->
-                                        Res.string.settings_parents_guide_indicator_scope_global
-                                },
-                            ),
-                            selected = guideIndicatorState.scope == scope,
-                            onClick = { ParentsGuideIndicatorRepository.setScope(scope) },
-                        )
-                    }
-                }
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsChipRow(
                     title = stringResource(Res.string.settings_parents_guide_indicator_placement),
                     description = stringResource(Res.string.settings_parents_guide_indicator_placement_description),
                     isTablet = isTablet,
@@ -293,26 +255,6 @@ internal fun LazyListScope.metaScreenSettingsContent(
                         },
                     )
                 }
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_parents_guide_artwork_badge),
-                    description = stringResource(Res.string.settings_parents_guide_artwork_badge_description),
-                    checked = guideIndicatorState.artworkBadge,
-                    isTablet = isTablet,
-                    onCheckedChange = { enabled ->
-                        ParentsGuideIndicatorRepository.setArtworkBadge(enabled)
-                    },
-                )
-                SettingsGroupDivider(isTablet = isTablet)
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
-                    description = stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
-                    checked = guideIndicatorState.artworkGuideIcon,
-                    isTablet = isTablet,
-                    onCheckedChange = { enabled ->
-                        ParentsGuideIndicatorRepository.setArtworkGuideIcon(enabled)
-                    },
-                )
                 SettingsGroupDivider(isTablet = isTablet)
                 EpisodeRatingsSettings(isTablet = isTablet, uiState = uiState)
                 SettingsGroupDivider(isTablet = isTablet)

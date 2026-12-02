@@ -69,6 +69,7 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.core.ui.PosterCardStyleUiState
 import com.nuvio.app.core.ui.cardDepthVisual
+import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_reset
 import nuvio.composeapp.generated.resources.settings_card_depth_apply_to
@@ -102,6 +103,10 @@ import nuvio.composeapp.generated.resources.settings_card_depth_surface_episodes
 import nuvio.composeapp.generated.resources.settings_card_depth_surface_posters
 import nuvio.composeapp.generated.resources.settings_card_depth_surface_trailers
 import nuvio.composeapp.generated.resources.settings_card_depth_title
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_badge_description
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon
+import nuvio.composeapp.generated.resources.settings_parents_guide_artwork_guide_icon_description
 import nuvio.composeapp.generated.resources.settings_poster_card_radius
 import nuvio.composeapp.generated.resources.settings_poster_card_style
 import nuvio.composeapp.generated.resources.settings_poster_card_width
@@ -169,6 +174,30 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                     onCatalogLandscapeModeChange = PosterCardStyleRepository::setCatalogLandscapeModeEnabled,
                     onHideLabelsChange = PosterCardStyleRepository::setHideLabelsEnabled,
                     onAlwaysShowLandscapeClearlogoChange = PosterCardStyleRepository::setAlwaysShowLandscapeClearlogo,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                val guideIndicatorState by remember {
+                    ParentsGuideIndicatorRepository.ensureLoaded()
+                    ParentsGuideIndicatorRepository.uiState
+                }.collectAsState()
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_parents_guide_artwork_badge),
+                    description = stringResource(Res.string.settings_parents_guide_artwork_badge_description),
+                    checked = guideIndicatorState.artworkBadge,
+                    isTablet = isTablet,
+                    onCheckedChange = { enabled ->
+                        ParentsGuideIndicatorRepository.setArtworkBadge(enabled)
+                    },
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
+                    description = stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
+                    checked = guideIndicatorState.artworkGuideIcon,
+                    isTablet = isTablet,
+                    onCheckedChange = { enabled ->
+                        ParentsGuideIndicatorRepository.setArtworkGuideIcon(enabled)
+                    },
                 )
             }
         }

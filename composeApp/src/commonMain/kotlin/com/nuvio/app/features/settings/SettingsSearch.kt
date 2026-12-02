@@ -755,6 +755,27 @@ internal fun settingsSearchEntries(
             section = posterSection,
         )
     }
+    listOf(
+        PlaybackSearchRow(
+            "meta-parents-guide-artwork",
+            stringResource(Res.string.settings_parents_guide_artwork_badge),
+            stringResource(Res.string.settings_parents_guide_artwork_badge_description),
+        ),
+        PlaybackSearchRow(
+            "meta-parents-guide-artwork-icon",
+            stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
+            stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
+        ),
+    ).forEach { row ->
+        addRow(
+            page = SettingsPage.PosterCustomization,
+            key = row.key,
+            title = row.title,
+            description = row.description,
+            pageLabel = posterStylePage,
+            section = posterSection,
+        )
+    }
 
     val cardDepthSection = stringResource(Res.string.settings_card_depth_title)
     listOf(
@@ -816,11 +837,6 @@ internal fun settingsSearchEntries(
             stringResource(Res.string.settings_meta_parents_guide_description),
         ),
         PlaybackSearchRow(
-            "meta-parents-guide-scope",
-            stringResource(Res.string.settings_parents_guide_indicator_scope),
-            stringResource(Res.string.settings_parents_guide_indicator_scope_description),
-        ),
-        PlaybackSearchRow(
             "meta-parents-guide-placement",
             stringResource(Res.string.settings_parents_guide_indicator_placement),
             stringResource(Res.string.settings_parents_guide_indicator_placement_description),
@@ -829,16 +845,6 @@ internal fun settingsSearchEntries(
             "meta-parents-guide-floating",
             stringResource(Res.string.settings_parents_guide_floating_button),
             stringResource(Res.string.settings_parents_guide_floating_button_description),
-        ),
-        PlaybackSearchRow(
-            "meta-parents-guide-artwork",
-            stringResource(Res.string.settings_parents_guide_artwork_badge),
-            stringResource(Res.string.settings_parents_guide_artwork_badge_description),
-        ),
-        PlaybackSearchRow(
-            "meta-parents-guide-artwork-icon",
-            stringResource(Res.string.settings_parents_guide_artwork_guide_icon),
-            stringResource(Res.string.settings_parents_guide_artwork_guide_icon_description),
         ),
         PlaybackSearchRow(
             "meta-episode-ratings",
