@@ -4,6 +4,7 @@ import com.nuvio.app.features.details.MetaExternalRating
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MdbListRatingsDecoderTest {
     @Test
@@ -204,5 +205,41 @@ class MdbListRatingsDecoderTest {
 
         assertEquals("https://www.themoviedb.org/movie/1", ratings.getValue("tt1").single().url)
         assertEquals("https://www.themoviedb.org/movie/2", ratings.getValue("tt2").single().url)
+    }
+
+    @Test
+    fun displayKeywordsKeepRawNamesAndDropSystemLabels() {
+        val media = parseMdbListMediaPayload(
+            """{
+                "keywords":[
+                    "time travel",
+                    {"name":"based on novel"},
+                    "certified-fresh",
+                    {"name":"mdblist.certified-hot"},
+                    "Time Travel",
+                    "space"
+                ]
+            }""",
+        )
+
+        assertEquals(listOf("time travel", "based on novel", "space"), media.keywords)
+    }
+
+    @Test
+    fun batchKeywordsAreExposedAlongsideRatings() {
+        val media = parseMdbListMediaPayloadBatch(
+            """[
+                {
+                    "ids":{"imdb":"tt1"},
+                    "ratings":[{"source":"imdb","value":8.1}],
+                    "keywords":[{"name":"time travel"},"mdblist.certified-hot"]
+                },
+                {"ids":{"imdb":"tt2"},"ratings":[{"source":"imdb","value":7.2}]}
+            ]""",
+        )
+
+        assertEquals(listOf("time travel"), media.getValue("tt1").keywords)
+        assertEquals(8.1, media.getValue("tt1").ratings.single().value)
+        assertTrue(media.getValue("tt2").keywords.isEmpty())
     }
 }

@@ -1,6 +1,7 @@
 package com.nuvio.app.features.mdblist
 
 import com.nuvio.app.features.details.MetaExternalRating
+import com.nuvio.app.features.details.mergeKeywords
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_AUDIENCE
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_IMDB
 import com.nuvio.app.features.mdblist.MdbListMetadataService.PROVIDER_LETTERBOXD
@@ -19,20 +20,38 @@ import kotlinx.serialization.json.contentOrNull
 
 private val ratingJson = Json { ignoreUnknownKeys = true }
 
+/** Media payload shared by ratings and keywords so one MDBList request feeds both features. */
+internal data class MdbListMediaPayload(
+    val ratings: List<MetaExternalRating> = emptyList(),
+    val keywords: List<String> = emptyList(),
+)
+
+internal fun parseMdbListMediaPayload(
+    payload: String,
+    mediaType: String? = null,
+): MdbListMediaPayload =
+    ratingJson.decodeFromString<MediaRatings>(payload).toMedia(mediaType)
+
+internal fun parseMdbListMediaPayloadBatch(
+    payload: String,
+    mediaType: String? = null,
+): Map<String, MdbListMediaPayload> =
+    ratingJson.decodeFromString<List<MediaRatings>>(payload).mapNotNull { media ->
+        val imdbId = media.imdbId ?: media.imdbid ?: media.ids?.get("imdb")?.contentOrNull
+        imdbId?.let { it to media.toMedia(mediaType) }
+    }.toMap()
+
 internal fun parseMdbListRatings(
     payload: String,
     mediaType: String? = null,
 ): List<MetaExternalRating> =
-    ratingJson.decodeFromString<MediaRatings>(payload).toRatings(mediaType)
+    parseMdbListMediaPayload(payload, mediaType).ratings
 
 internal fun parseMdbListRatingsBatch(
     payload: String,
     mediaType: String? = null,
 ): Map<String, List<MetaExternalRating>> =
-    ratingJson.decodeFromString<List<MediaRatings>>(payload).mapNotNull { media ->
-        val imdbId = media.imdbId ?: media.imdbid ?: media.ids?.get("imdb")?.contentOrNull
-        imdbId?.let { it to media.toRatings(mediaType) }
-    }.toMap()
+    parseMdbListMediaPayloadBatch(payload, mediaType).mapValues { it.value.ratings }
 
 @Serializable
 private data class MediaRatings(
@@ -43,15 +62,19 @@ private data class MediaRatings(
     val ratings: List<SourceRating>? = null,
     val keywords: List<JsonElement>? = null,
 ) {
+    fun toMedia(mediaType: String?): MdbListMediaPayload = MdbListMediaPayload(
+        ratings = toRatings(mediaType),
+        keywords = mergeKeywords(
+            listOf(
+                keywords.orEmpty()
+                    .filterNot { it.isSystemKeyword() }
+                    .mapNotNull { it.keywordName() },
+            ),
+        ),
+    )
+
     fun toRatings(mediaType: String?): List<MetaExternalRating> {
-        val keywordNames = keywords.orEmpty().mapNotNull { keyword ->
-            val name = when (keyword) {
-                is JsonObject -> keyword["name"] as? JsonPrimitive
-                is JsonPrimitive -> keyword
-                else -> null
-            }
-            name?.contentOrNull?.substringAfterLast('.')
-        }.toSet()
+        val keywordNames = keywords.orEmpty().mapNotNull { it.certificationKeyword() }.toSet()
         val resolvedIds = buildMap {
             ids?.forEach { (key, value) -> value.contentOrNull?.let { put(key, it) } }
             val imdb = imdbId ?: imdbid
@@ -110,6 +133,24 @@ private data class MediaRatings(
         }.distinctBy { it.source }
     }
 }
+
+private fun JsonElement.keywordName(): String? = when (this) {
+    is JsonObject -> (this["name"] as? JsonPrimitive)?.contentOrNull
+    is JsonPrimitive -> contentOrNull
+    else -> null
+}
+
+private fun JsonElement.certificationKeyword(): String? =
+    keywordName()?.substringAfterLast('.')?.lowercase()
+
+private fun JsonElement.isSystemKeyword(): Boolean {
+    val name = keywordName()?.trim().orEmpty()
+    if (name.isEmpty()) return true
+    if (name.startsWith("mdblist.", ignoreCase = true)) return true
+    return name.substringAfterLast('.').lowercase() in SystemKeywords
+}
+
+private val SystemKeywords = setOf("certified-fresh", "certified-hot")
 
 @Serializable
 private data class SourceRating(

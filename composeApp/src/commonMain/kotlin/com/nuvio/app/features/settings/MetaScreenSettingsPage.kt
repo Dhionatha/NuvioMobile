@@ -58,6 +58,7 @@ import com.nuvio.app.core.build.TrailerPlaybackMode
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
+import com.nuvio.app.features.details.MetaKeywordSource
 import com.nuvio.app.features.details.MetaScreenBackgroundMode
 import com.nuvio.app.features.details.MetaScreenSectionItem
 import com.nuvio.app.features.details.MetaScreenSectionKey
@@ -67,6 +68,9 @@ import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideOverlay
 import com.nuvio.app.features.details.WatchProviderOfferCategory
+import com.nuvio.app.features.mdblist.MdbListSettingsRepository
+import com.nuvio.app.features.tmdb.TmdbConfig
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.supportsPosterNavigationMotion
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_reorder
@@ -91,6 +95,18 @@ import nuvio.composeapp.generated.resources.settings_meta_details
 import nuvio.composeapp.generated.resources.settings_meta_details_description
 import nuvio.composeapp.generated.resources.settings_meta_hero_trailer_playback
 import nuvio.composeapp.generated.resources.settings_meta_hero_trailer_playback_description
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_imdb
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_imdb_description
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_imdb_unavailable
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_tmdb
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_tmdb_description
+import nuvio.composeapp.generated.resources.settings_meta_keyword_source_tmdb_unavailable
+import nuvio.composeapp.generated.resources.settings_meta_keyword_sources
+import nuvio.composeapp.generated.resources.settings_meta_keyword_sources_description
+import nuvio.composeapp.generated.resources.settings_meta_keywords
+import nuvio.composeapp.generated.resources.settings_meta_keywords_description
+import nuvio.composeapp.generated.resources.settings_meta_keywords_no_sources_hint
+import nuvio.composeapp.generated.resources.settings_meta_keywords_section_hidden_hint
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards_description
 import nuvio.composeapp.generated.resources.settings_meta_episode_style_horizontal
@@ -122,6 +138,7 @@ import nuvio.composeapp.generated.resources.settings_meta_production_description
 import nuvio.composeapp.generated.resources.settings_meta_poster_transition
 import nuvio.composeapp.generated.resources.settings_meta_poster_transition_description
 import nuvio.composeapp.generated.resources.settings_meta_section_appearance
+import nuvio.composeapp.generated.resources.settings_meta_section_keywords
 import nuvio.composeapp.generated.resources.settings_meta_section_sections
 import nuvio.composeapp.generated.resources.settings_meta_section_watch_providers
 import nuvio.composeapp.generated.resources.settings_meta_tab_group_format
@@ -310,6 +327,12 @@ internal fun LazyListScope.metaScreenSettingsContent(
         }
     }
     item {
+        KeywordsSourcesSettings(
+            isTablet = isTablet,
+            uiState = uiState,
+        )
+    }
+    item {
         SettingsSection(
             title = stringResource(Res.string.settings_meta_section_watch_providers),
             isTablet = isTablet,
@@ -348,6 +371,102 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     isTablet = isTablet,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun KeywordsSourcesSettings(
+    isTablet: Boolean,
+    uiState: MetaScreenSettingsUiState,
+) {
+    val tmdbSettings by remember {
+        TmdbSettingsRepository.ensureLoaded()
+        TmdbSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val mdbListSettings by remember {
+        MdbListSettingsRepository.ensureLoaded()
+        MdbListSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val keywordsSectionEnabled = uiState.items
+        .firstOrNull { it.key == MetaScreenSectionKey.KEYWORDS }
+        ?.enabled == true
+    val tmdbAvailable = tmdbSettings.apiKey.ifBlank { TmdbConfig.API_KEY }.isNotBlank()
+    val imdbAvailable = mdbListSettings.hasCredentials
+
+    SettingsSection(
+        title = stringResource(Res.string.settings_meta_section_keywords),
+        isTablet = isTablet,
+    ) {
+        SettingsGroup(isTablet = isTablet) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = if (isTablet) 20.dp else 16.dp,
+                        vertical = if (isTablet) 16.dp else 14.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(Res.string.settings_meta_keyword_sources),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = stringResource(Res.string.settings_meta_keyword_sources_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!keywordsSectionEnabled) {
+                    Text(
+                        text = stringResource(Res.string.settings_meta_keywords_section_hidden_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else if (uiState.keywordSources.isEmpty()) {
+                    Text(
+                        text = stringResource(Res.string.settings_meta_keywords_no_sources_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_meta_keyword_source_tmdb),
+                description = stringResource(
+                    if (tmdbAvailable) {
+                        Res.string.settings_meta_keyword_source_tmdb_description
+                    } else {
+                        Res.string.settings_meta_keyword_source_tmdb_unavailable
+                    },
+                ),
+                checked = MetaKeywordSource.TMDB in uiState.keywordSources,
+                enabled = tmdbAvailable,
+                isTablet = isTablet,
+                onCheckedChange = { enabled ->
+                    MetaScreenSettingsRepository.setKeywordSourceEnabled(MetaKeywordSource.TMDB, enabled)
+                },
+            )
+            SettingsGroupDivider(isTablet = isTablet)
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_meta_keyword_source_imdb),
+                description = stringResource(
+                    if (imdbAvailable) {
+                        Res.string.settings_meta_keyword_source_imdb_description
+                    } else {
+                        Res.string.settings_meta_keyword_source_imdb_unavailable
+                    },
+                ),
+                checked = MetaKeywordSource.IMDB in uiState.keywordSources,
+                enabled = imdbAvailable,
+                isTablet = isTablet,
+                onCheckedChange = { enabled ->
+                    MetaScreenSettingsRepository.setKeywordSourceEnabled(MetaKeywordSource.IMDB, enabled)
+                },
+            )
         }
     }
 }
@@ -762,6 +881,7 @@ private val MetaScreenSectionKey.titleRes: StringResource
         MetaScreenSectionKey.DETAILS -> Res.string.settings_meta_details
         MetaScreenSectionKey.COLLECTION -> Res.string.settings_meta_collection
         MetaScreenSectionKey.MORE_LIKE_THIS -> Res.string.settings_meta_more_like_this
+        MetaScreenSectionKey.KEYWORDS -> Res.string.settings_meta_keywords
     }
 
 private val MetaScreenSectionKey.descriptionRes: StringResource
@@ -777,6 +897,7 @@ private val MetaScreenSectionKey.descriptionRes: StringResource
         MetaScreenSectionKey.DETAILS -> Res.string.settings_meta_details_description
         MetaScreenSectionKey.COLLECTION -> Res.string.settings_meta_collection_description
         MetaScreenSectionKey.MORE_LIKE_THIS -> Res.string.settings_meta_more_like_this_description
+        MetaScreenSectionKey.KEYWORDS -> Res.string.settings_meta_keywords_description
     }
 
 @Composable

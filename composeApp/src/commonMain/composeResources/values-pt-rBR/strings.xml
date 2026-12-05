@@ -987,6 +987,18 @@
     <string name="settings_meta_details_description">Duração, status, lançamento, idioma e informações relacionadas.</string>
     <string name="settings_meta_hero_trailer_playback">Reprodução do trailer em destaque</string>
     <string name="settings_meta_hero_trailer_playback_description">Reproduz pré-visualizações de trailers no destaque dos metadados quando houver um trailer disponível.</string>
+    <string name="settings_meta_keyword_source_imdb">IMDb (via MDBList)</string>
+    <string name="settings_meta_keyword_source_imdb_description">Palavras-chave do IMDb, obtidas através do MDBList.</string>
+    <string name="settings_meta_keyword_source_imdb_unavailable">Conecte o MDBList ou adicione uma chave de API em Integrações para usar esta fonte.</string>
+    <string name="settings_meta_keyword_source_tmdb">TMDB</string>
+    <string name="settings_meta_keyword_source_tmdb_description">Palavras-chave curadas pelo TMDB.</string>
+    <string name="settings_meta_keyword_source_tmdb_unavailable">Adicione uma chave de API do TMDB em Integrações para usar esta fonte.</string>
+    <string name="settings_meta_keyword_sources">Fontes de palavras-chave</string>
+    <string name="settings_meta_keyword_sources_description">Escolha uma ou mais fontes. As palavras-chave são combinadas e as duplicadas são removidas.</string>
+    <string name="settings_meta_keywords">Palavras-chave</string>
+    <string name="settings_meta_keywords_description">Etiquetas que descrevem temas, gêneros e elementos da história.</string>
+    <string name="settings_meta_keywords_no_sources_hint">Selecione pelo menos uma fonte para carregar palavras-chave.</string>
+    <string name="settings_meta_keywords_section_hidden_hint">Ative a seção Palavras-chave para exibi-la nas páginas de detalhes.</string>
     <string name="settings_meta_episode_cards">Cards de Episódio</string>
     <string name="settings_meta_episode_cards_description">Escolha como os episódios são renderizados na tela de metadados.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -1008,6 +1020,7 @@
     <string name="settings_meta_production">Produção</string>
     <string name="settings_meta_production_description">Estúdios e emissoras.</string>
     <string name="settings_meta_section_appearance">APARÊNCIA</string>
+    <string name="settings_meta_section_keywords">PALAVRAS-CHAVE</string>
     <string name="settings_meta_section_sections">SEÇÕES</string>
     <string name="settings_meta_section_watch_providers">ONDE ASSISTIR</string>
     <string name="settings_meta_tab_group_format">Grupo de Aba %1$d</string>
@@ -1597,6 +1610,9 @@
     <string name="details_check_connection">Verifique sua conexão Wi-Fi ou dados móveis e tente novamente.</string>
     <string name="details_director">Diretor</string>
     <string name="details_failed_to_load">Falha ao carregar</string>
+    <string name="details_keywords">Palavras-chave</string>
+    <string name="details_keywords_show_less">Mostrar menos</string>
+    <string name="details_keywords_show_more">Mostrar mais (%1$d)</string>
     <string name="details_more_like_this">Mais como Este</string>
     <string name="detail_more_like_this_powered_by_tmdb">Com dados do TMDB</string>
     <string name="detail_more_like_this_powered_by_trakt">Com dados do Trakt</string>

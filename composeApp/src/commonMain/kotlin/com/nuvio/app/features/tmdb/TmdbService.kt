@@ -53,6 +53,30 @@ object TmdbService {
         return null
     }
 
+    suspend fun fetchKeywords(tmdbId: String, mediaType: String): List<String> {
+        val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
+        if (apiKey.isEmpty()) return emptyList()
+
+        val numericId = tmdbId
+            .trim()
+            .removePrefix("tmdb:")
+            .substringBefore(':')
+            .substringBefore('/')
+            .toIntOrNull()
+            ?: return emptyList()
+
+        val endpoint = when (normalizeMediaType(mediaType)) {
+            "movie" -> "movie/$numericId/keywords"
+            "tv" -> "tv/$numericId/keywords"
+            else -> return emptyList()
+        }
+        val response = fetch<TmdbKeywordsResponse>(endpoint = endpoint, apiKey = apiKey) ?: return emptyList()
+        return (response.keywords ?: response.results)
+            .orEmpty()
+            .mapNotNull { keyword -> keyword.name?.trim() }
+            .filter(String::isNotEmpty)
+    }
+
     suspend fun tmdbToImdb(tmdbId: Int, mediaType: String): String? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
 
@@ -408,4 +432,15 @@ private data class TmdbEpisodeDetailsResponse(
     val name: String? = null,
     @SerialName("air_date") val airDate: String? = null,
     @SerialName("external_ids") val externalIds: TmdbExternalIdsResponse? = null,
+)
+
+@Serializable
+private data class TmdbKeywordsResponse(
+    val keywords: List<TmdbKeyword>? = null,
+    val results: List<TmdbKeyword>? = null,
+)
+
+@Serializable
+private data class TmdbKeyword(
+    val name: String? = null,
 )

@@ -60,13 +60,51 @@ class MetaScreenSectionsTest {
             MetaScreenSectionKey.MORE_LIKE_THIS,
         )
 
-        assertEquals(legacyOrder.size + 1, items.size)
+        assertEquals(legacyOrder.size + 2, items.size)
         assertEquals(2, items.indexOfFirst { it.key == MetaScreenSectionKey.WHERE_TO_WATCH })
         assertEquals(
             legacyOrder,
-            items.map { it.key }.filter { it != MetaScreenSectionKey.WHERE_TO_WATCH },
+            items.map { it.key }.filter {
+                it != MetaScreenSectionKey.WHERE_TO_WATCH && it != MetaScreenSectionKey.KEYWORDS
+            },
         )
         assertTrue(items.first { it.key == MetaScreenSectionKey.WHERE_TO_WATCH }.enabled)
+        assertEquals(MetaScreenSectionKey.KEYWORDS, items.last().key)
+        assertFalse(items.last().enabled)
+    }
+
+    @Test
+    fun freshInstallPlacesKeywordsLastAndHiddenByDefault() {
+        MetaScreenSettingsRepository.ensureLoaded()
+
+        val items = MetaScreenSettingsRepository.uiState.value.items
+        assertEquals(MetaScreenSectionKey.KEYWORDS, items.last().key)
+        assertFalse(items.last().enabled)
+    }
+
+    @Test
+    fun keywordSourcesDefaultToEverySourceAndRoundTripThroughTheProfilePayload() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertEquals(
+            MetaKeywordSource.entries.toSet(),
+            MetaScreenSettingsRepository.uiState.value.keywordSources,
+        )
+
+        MetaScreenSettingsRepository.setKeywordSourceEnabled(MetaKeywordSource.IMDB, false)
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        assertEquals(
+            setOf(MetaKeywordSource.TMDB),
+            MetaScreenSettingsRepository.uiState.value.keywordSources,
+        )
+
+        MetaScreenSettingsRepository.setKeywordSourceEnabled(MetaKeywordSource.IMDB, true)
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        assertEquals(
+            MetaKeywordSource.entries.toSet(),
+            MetaScreenSettingsRepository.uiState.value.keywordSources,
+        )
     }
 
     @Test
