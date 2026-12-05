@@ -42,6 +42,7 @@ data class MetaDetails(
     val videos: List<MetaVideo> = emptyList(),
     val watchProviders: List<MetaWatchProvider> = emptyList(),
     val watchProvidersLink: String? = null,
+    val keywords: List<String> = emptyList(),
 )
 
 /** Streaming offer type for a provider, ordered by how direct the access is. */

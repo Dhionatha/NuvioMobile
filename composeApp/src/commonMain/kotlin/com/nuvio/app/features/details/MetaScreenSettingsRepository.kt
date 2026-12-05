@@ -25,6 +25,7 @@ enum class MetaScreenSectionKey {
     DETAILS,
     COLLECTION,
     MORE_LIKE_THIS,
+    KEYWORDS,
     ;
 
     
@@ -54,6 +55,7 @@ data class MetaScreenSettingsUiState(
     val showParentsGuide: Boolean = true,
     val episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL,
     val watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder,
+    val keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet(),
 )
 
 enum class MetaScreenBackgroundMode {
@@ -146,12 +148,15 @@ private data class StoredMetaScreenSettingsPayload(
     val watchProviderOrder: List<String> = emptyList(),
     @SerialName("watch_provider_sort")
     val legacyWatchProviderSort: String? = null,
+    @SerialName("keyword_sources")
+    val keywordSources: List<String> = MetaKeywordSource.entries.map { it.id },
 )
 
 private data class MetaScreenSectionDefinition(
     val key: MetaScreenSectionKey,
     val titleRes: StringResource,
     val descriptionRes: StringResource,
+    val defaultEnabled: Boolean = true,
 )
 
 object MetaScreenSettingsRepository {
@@ -216,6 +221,12 @@ object MetaScreenSettingsRepository {
             titleRes = Res.string.meta_section_more_like_this_title,
             descriptionRes = Res.string.meta_section_more_like_this_description,
         ),
+        MetaScreenSectionDefinition(
+            key = MetaScreenSectionKey.KEYWORDS,
+            titleRes = Res.string.settings_meta_keywords,
+            descriptionRes = Res.string.settings_meta_keywords_description,
+            defaultEnabled = false,
+        ),
     )
 
     private val _uiState = MutableStateFlow(MetaScreenSettingsUiState())
@@ -233,6 +244,7 @@ object MetaScreenSettingsRepository {
     private var episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL
     private var posterTransitionEnabled: Boolean = false
     private var watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder
+    private var keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet()
     private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
 
     private fun resolveWatchProviderOrder(parsed: StoredMetaScreenSettingsPayload): List<WatchProviderOfferCategory> {
@@ -265,6 +277,7 @@ object MetaScreenSettingsRepository {
                 showParentsGuide = parsed.showParentsGuide
                 episodeRatingsVisibility = EpisodeRatingsVisibility.parse(parsed.episodeRatingsVisibility)
                 watchProviderOrder = resolveWatchProviderOrder(parsed)
+                keywordSources = parsed.keywordSources.mapNotNull(MetaKeywordSource::parse).toSet()
                 preferences = parsed.items.mapNotNull { item ->
                     val key = runCatching { MetaScreenSectionKey.valueOf(item.key) }.getOrNull() ?: return@mapNotNull null
                     key to item
@@ -290,6 +303,7 @@ object MetaScreenSettingsRepository {
         showParentsGuide = true
         episodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
+        keywordSources = MetaKeywordSource.entries.toSet()
         _uiState.value = MetaScreenSettingsUiState()
         ensureLoaded()
     }
@@ -361,6 +375,15 @@ object MetaScreenSettingsRepository {
         persist()
     }
 
+    fun setKeywordSourceEnabled(source: MetaKeywordSource, enabled: Boolean) {
+        ensureLoaded()
+        val next = if (enabled) keywordSources + source else keywordSources - source
+        if (next == keywordSources) return
+        keywordSources = next
+        publish()
+        persist()
+    }
+
     fun setWatchProviderOrder(order: List<WatchProviderOfferCategory>) {
         ensureLoaded()
         watchProviderOrder = WatchProviderOfferCategory.normalize(order)
@@ -411,6 +434,7 @@ object MetaScreenSettingsRepository {
         showParentsGuide = true
         episodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
+        keywordSources = MetaKeywordSource.entries.toSet()
         _uiState.value = MetaScreenSettingsUiState()
     }
 
@@ -427,6 +451,7 @@ object MetaScreenSettingsRepository {
         showParentsGuide: Boolean = true,
         episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL,
         watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder,
+        keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet(),
     ) {
         ensureLoaded()
         this.backgroundMode = backgroundMode ?: MetaScreenBackgroundMode.fromLegacyCinematic(cinematicBackground)
@@ -439,6 +464,7 @@ object MetaScreenSettingsRepository {
         this.showParentsGuide = showParentsGuide
         this.episodeRatingsVisibility = episodeRatingsVisibility
         this.watchProviderOrder = WatchProviderOfferCategory.normalize(watchProviderOrder)
+        this.keywordSources = keywordSources
         preferences = items.associate { item ->
             item.key to StoredMetaScreenSectionPreference(
                 key = item.key.name,
@@ -458,6 +484,21 @@ object MetaScreenSettingsRepository {
         }
     }
 
+    /**
+     * Snapshot used by the detail load path. It intentionally avoids [ensureLoaded] because that
+     * requires Compose resources and is only safe from the UI; an unloaded state means the
+     * section is disabled and no keyword request is made.
+     */
+    fun keywordsSettings(): MetaKeywordsSettings {
+        val state = _uiState.value
+        return MetaKeywordsSettings(
+            sectionEnabled = state.items
+                .firstOrNull { it.key == MetaScreenSectionKey.KEYWORDS }
+                ?.enabled == true,
+            sources = state.keywordSources,
+        )
+    }
+
     fun resetToDefaults() {
         ensureLoaded()
         preferences.clear()
@@ -471,6 +512,7 @@ object MetaScreenSettingsRepository {
         showParentsGuide = true
         episodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
+        keywordSources = MetaKeywordSource.entries.toSet()
         normalizePreferences()
         publish()
         persist()
@@ -524,13 +566,24 @@ object MetaScreenSettingsRepository {
             }
         }
 
+        // Payloads saved before this section existed have no entry for it: insert it at the end,
+        // disabled, so keywords only start loading after the user opts in.
+        if (preferences.isNotEmpty() && MetaScreenSectionKey.KEYWORDS !in preferences) {
+            val nextOrder = (preferences.values.maxOfOrNull { it.order } ?: -1) + 1
+            preferences[MetaScreenSectionKey.KEYWORDS] = StoredMetaScreenSectionPreference(
+                key = MetaScreenSectionKey.KEYWORDS.name,
+                enabled = false,
+                order = nextOrder,
+            )
+        }
+
         val normalized = mutableMapOf<MetaScreenSectionKey, StoredMetaScreenSectionPreference>()
         definitions.sortedBy { definition -> preferences[definition.key]?.order ?: Int.MAX_VALUE }
             .forEachIndexed { index, definition ->
                 val stored = preferences[definition.key]
                 normalized[definition.key] = StoredMetaScreenSectionPreference(
                     key = definition.key.name,
-                    enabled = stored?.enabled ?: true,
+                    enabled = stored?.enabled ?: definition.defaultEnabled,
                     order = index,
                     tabGroup = stored?.tabGroup,
                 )
@@ -548,7 +601,7 @@ object MetaScreenSettingsRepository {
                         key = definition.key,
                         title = localizedString(definition.titleRes),
                         description = localizedString(definition.descriptionRes),
-                        enabled = preference?.enabled ?: true,
+                        enabled = preference?.enabled ?: definition.defaultEnabled,
                         order = preference?.order ?: 0,
                         tabGroup = preference?.tabGroup,
                     )
@@ -564,6 +617,7 @@ object MetaScreenSettingsRepository {
             showParentsGuide = showParentsGuide,
             episodeRatingsVisibility = episodeRatingsVisibility,
             watchProviderOrder = watchProviderOrder,
+            keywordSources = keywordSources,
         )
     }
 
@@ -583,6 +637,7 @@ object MetaScreenSettingsRepository {
                     showParentsGuide = showParentsGuide,
                     episodeRatingsVisibility = episodeRatingsVisibility.name,
                     watchProviderOrder = watchProviderOrder.map { it.name },
+                    keywordSources = keywordSources.map { it.id }.sorted(),
                 ),
             ),
         )

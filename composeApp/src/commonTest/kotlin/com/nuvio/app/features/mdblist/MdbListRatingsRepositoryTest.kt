@@ -229,6 +229,45 @@ class MdbListRatingsRepositoryTest {
         assertTrue(requests.isEmpty())
     }
 
+    @Test
+    fun keywordsReadTheSameCachedResponseUsedByRatings() = runTest {
+        respond = {
+            """{
+                "ratings":[{"source":"imdb","value":8.1}],
+                "keywords":["time travel",{"name":"based on novel"},"certified-fresh"]
+            }"""
+        }
+        val repository = repository()
+
+        assertEquals(8.1, repository.getRatings("movie", "tt1234567", credential, listOf("imdb")).single().value)
+        assertEquals(
+            listOf("time travel", "based on novel"),
+            repository.getKeywords("movie", "tt1234567", credential),
+        )
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun keywordsAreFetchedWithoutRatingsProviders() = runTest {
+        respond = { """{"ratings":[],"keywords":["space",{"name":"mdblist.certified-hot"}]}""" }
+        val repository = repository()
+
+        assertEquals(listOf("space"), repository.getKeywords("show", "tt7654321", credential))
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun concurrentRatingsAndKeywordsShareOneLookup() = runTest {
+        respond = { """{"ratings":[{"source":"imdb","value":8.1}],"keywords":["space"]}""" }
+        val repository = repository()
+        val ratings = async { repository.getRatings("movie", "tt1234567", credential, listOf("imdb")) }
+        val keywords = async { repository.getKeywords("movie", "tt1234567", credential) }
+
+        assertEquals(8.1, ratings.await().single().value)
+        assertEquals(listOf("space"), keywords.await())
+        assertEquals(1, requests.size)
+    }
+
     private fun TestScope.repository() = MdbListRatingsRepository(client, backgroundScope)
 
     private fun requestIds(body: String): List<String> = Json.parseToJsonElement(body)

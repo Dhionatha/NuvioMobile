@@ -1019,6 +1019,18 @@
     <string name="settings_meta_details_description">Runtime, status, release, language, and related info.</string>
     <string name="settings_meta_hero_trailer_playback">Hero Trailer Playback</string>
     <string name="settings_meta_hero_trailer_playback_description">Play trailer previews in the metadata hero when a trailer is available.</string>
+    <string name="settings_meta_keyword_source_imdb">IMDb (via MDBList)</string>
+    <string name="settings_meta_keyword_source_imdb_description">Keywords from IMDb, retrieved through MDBList.</string>
+    <string name="settings_meta_keyword_source_imdb_unavailable">Connect MDBList or add an API key in Integrations to use this source.</string>
+    <string name="settings_meta_keyword_source_tmdb">TMDB</string>
+    <string name="settings_meta_keyword_source_tmdb_description">Keywords curated by TMDB.</string>
+    <string name="settings_meta_keyword_source_tmdb_unavailable">Add a TMDB API key in Integrations to use this source.</string>
+    <string name="settings_meta_keyword_sources">Keyword sources</string>
+    <string name="settings_meta_keyword_sources_description">Choose one or more sources. Keywords are combined and duplicates are removed.</string>
+    <string name="settings_meta_keywords">Keywords</string>
+    <string name="settings_meta_keywords_description">Tags describing themes, genres, and story elements.</string>
+    <string name="settings_meta_keywords_no_sources_hint">Select at least one source to load keywords.</string>
+    <string name="settings_meta_keywords_section_hidden_hint">Enable the Keywords section to show it on detail pages.</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>
     <string name="settings_meta_episode_cards_description">Choose how episodes are rendered on the metadata screen.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -1040,6 +1052,7 @@
     <string name="settings_meta_production">Production</string>
     <string name="settings_meta_production_description">Studios and networks.</string>
     <string name="settings_meta_section_appearance">APPEARANCE</string>
+    <string name="settings_meta_section_keywords">KEYWORDS</string>
     <string name="settings_meta_section_sections">SECTIONS</string>
     <string name="settings_meta_section_watch_providers">WHERE TO WATCH</string>
     <string name="settings_meta_tab_group_format">Tab Group %1$d</string>
@@ -1650,6 +1663,9 @@
     <string name="details_check_connection">Check your Wi-Fi or mobile data connection and try again.</string>
     <string name="details_director">Director</string>
     <string name="details_failed_to_load">Failed to load</string>
+    <string name="details_keywords">Keywords</string>
+    <string name="details_keywords_show_less">Show less</string>
+    <string name="details_keywords_show_more">Show more (%1$d)</string>
     <string name="details_more_like_this">More Like This</string>
     <string name="detail_more_like_this_powered_by_tmdb">Powered by TMDB</string>
     <string name="detail_more_like_this_powered_by_trakt">Powered by Trakt</string>

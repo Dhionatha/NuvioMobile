@@ -24,9 +24,9 @@ internal class MdbListRatingsRepository(
 
     private val log = Logger.withTag("MdbListRatings")
     private val lock = SynchronizedObject()
-    private val cache = mutableMapOf<RequestKey, List<MetaExternalRating>>()
-    private val inFlight = mutableMapOf<RequestKey, CompletableDeferred<List<MetaExternalRating>>>()
-    private val pending = mutableMapOf<RequestKey, CompletableDeferred<List<MetaExternalRating>>>()
+    private val cache = mutableMapOf<RequestKey, MdbListMediaPayload>()
+    private val inFlight = mutableMapOf<RequestKey, CompletableDeferred<MdbListMediaPayload>>()
+    private val pending = mutableMapOf<RequestKey, CompletableDeferred<MdbListMediaPayload>>()
     private var batchScheduled = false
 
     suspend fun getRatings(
@@ -36,11 +36,25 @@ internal class MdbListRatingsRepository(
         providers: List<String>,
     ): List<MetaExternalRating> {
         if (providers.isEmpty()) return emptyList()
+        return selectRatings(getMedia(mediaType, imdbId, credential).ratings, providers)
+    }
+
+    suspend fun getKeywords(
+        mediaType: String,
+        imdbId: String,
+        credential: MdbListRatingsCredential,
+    ): List<String> = getMedia(mediaType, imdbId, credential).keywords
+
+    private suspend fun getMedia(
+        mediaType: String,
+        imdbId: String,
+        credential: MdbListRatingsCredential,
+    ): MdbListMediaPayload {
         client.checkCredential(credential)
         val key = RequestKey(mediaType, imdbId, credential)
         val deferred = synchronized(lock) {
-            cache[key]?.let { return selectRatings(it, providers) }
-            inFlight[key] ?: CompletableDeferred<List<MetaExternalRating>>().also { created ->
+            cache[key]?.let { return it }
+            inFlight[key] ?: CompletableDeferred<MdbListMediaPayload>().also { created ->
                 inFlight[key] = created
                 pending[key] = created
                 if (!batchScheduled) {
@@ -52,9 +66,9 @@ internal class MdbListRatingsRepository(
                 }
             }
         }
-        val ratings = deferred.await()
+        val media = deferred.await()
         client.checkCredential(credential)
-        return selectRatings(ratings, providers)
+        return media
     }
 
     fun clearCache() {
@@ -76,20 +90,20 @@ internal class MdbListRatingsRepository(
         }
     }
 
-    private suspend fun fetchBatch(requests: List<Pair<RequestKey, CompletableDeferred<List<MetaExternalRating>>>>) {
+    private suspend fun fetchBatch(requests: List<Pair<RequestKey, CompletableDeferred<MdbListMediaPayload>>>) {
         val batch = synchronized(lock) { requests.filter { (key, deferred) -> inFlight[key] === deferred } }
         val first = batch.firstOrNull()?.first ?: return
         try {
             client.checkCredential(first.credential)
-            val ratings = if (batch.size == 1) {
+            val media = if (batch.size == 1) {
                 mapOf(
-                    first.imdbId to parseMdbListRatings(
+                    first.imdbId to parseMdbListMediaPayload(
                         payload = client.getMedia(first.mediaType, first.imdbId, first.credential),
                         mediaType = first.mediaType,
                     ),
                 )
             } else {
-                parseMdbListRatingsBatch(
+                parseMdbListMediaPayloadBatch(
                     payload = client.getMediaBatch(first.mediaType, batch.map { it.first.imdbId }, first.credential),
                     mediaType = first.mediaType,
                 )
@@ -98,7 +112,7 @@ internal class MdbListRatingsRepository(
             synchronized(lock) {
                 batch.forEach { (key, deferred) ->
                     if (inFlight[key] === deferred) {
-                        val result = ratings[key.imdbId].orEmpty()
+                        val result = media[key.imdbId] ?: MdbListMediaPayload()
                         cache[key] = result
                         inFlight.remove(key)
                         deferred.complete(result)
@@ -111,7 +125,7 @@ internal class MdbListRatingsRepository(
                 batch.forEach { (key, deferred) ->
                     if (inFlight[key] === deferred) inFlight.remove(key)
                     if (error is CancellationException) deferred.completeExceptionally(error)
-                    else deferred.complete(emptyList())
+                    else deferred.complete(MdbListMediaPayload())
                 }
             }
         }
