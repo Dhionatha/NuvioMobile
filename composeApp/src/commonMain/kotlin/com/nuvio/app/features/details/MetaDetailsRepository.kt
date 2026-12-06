@@ -31,6 +31,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -273,6 +275,7 @@ object MetaDetailsRepository {
     private const val METADATA_PROVIDER_READY_TIMEOUT_MS = 10_000L
     private const val TMDB_ENRICH_TIMEOUT_MS = 5_000L
     private const val MDBLIST_ENRICH_TIMEOUT_MS = 5_000L
+    private const val KEYWORDS_ENRICH_TIMEOUT_MS = 5_000L
 
     private suspend fun tryFetchMeta(
         manifest: AddonManifest,
@@ -437,15 +440,37 @@ object MetaDetailsRepository {
         settings: com.nuvio.app.features.mdblist.MdbListSettings,
         settingsFingerprint: String,
     ): MetaDetails {
-        val mdbListEnrichedMeta = withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
-            MdbListMetadataService.enrichMeta(
-                meta = meta,
-                fallbackItemId = fallbackItemId,
-                settings = settings,
-            )
-        } ?: meta
+        val keywordsSettings = MetaScreenSettingsRepository.keywordsSettings()
+        val fetchKeywords = shouldFetchKeywordsForMetaScreen(
+            meta = meta,
+            fallbackItemId = fallbackItemId,
+            keywordSettings = keywordsSettings,
+            settings = settings,
+        )
+        val (mdbListEnrichedMeta, keywords) = coroutineScope {
+            val ratings = async {
+                withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
+                    MdbListMetadataService.enrichMeta(
+                        meta = meta,
+                        fallbackItemId = fallbackItemId,
+                        settings = settings,
+                    )
+                } ?: meta
+            }
+            val fetchedKeywords = async {
+                if (!fetchKeywords) return@async emptyList()
+                withTimeoutOrNull(KEYWORDS_ENRICH_TIMEOUT_MS) {
+                    KeywordsRepository.fetch(
+                        meta = meta,
+                        fallbackItemId = fallbackItemId,
+                        sources = keywordsSettings.sources,
+                    )
+                } ?: emptyList()
+            }
+            ratings.await() to fetchedKeywords.await()
+        }
         val enrichedMeta = applyMoreLikeThisSource(
-            meta = mdbListEnrichedMeta,
+            meta = mdbListEnrichedMeta.copy(keywords = keywords),
             fallbackItemId = fallbackItemId,
             fallbackItemType = fallbackItemType,
         )
@@ -545,7 +570,48 @@ object MetaDetailsRepository {
         settings: com.nuvio.app.features.mdblist.MdbListSettings,
     ): Boolean {
         if (shouldFetchMdbListOnMetaScreen(meta, fallbackItemId, settings)) return true
+        if (shouldFetchKeywordsForMetaScreen(meta, fallbackItemId, settings = settings)) return true
         return shouldApplyMoreLikeThisSource(meta)
+    }
+
+    private fun shouldFetchKeywordsForMetaScreen(
+        meta: MetaDetails,
+        fallbackItemId: String,
+        keywordSettings: MetaKeywordsSettings = MetaScreenSettingsRepository.keywordsSettings(),
+        settings: com.nuvio.app.features.mdblist.MdbListSettings = MdbListSettingsRepository.snapshot(),
+    ): Boolean {
+        if (!keywordSettings.sectionEnabled || keywordSettings.sources.isEmpty()) return false
+        return keywordSettings.sources.any { source ->
+            when (source) {
+                MetaKeywordSource.TMDB -> {
+                    TmdbSettingsRepository.effectiveApiKey().isNotBlank() &&
+                        canResolveTmdbIdForKeywords(meta = meta, fallbackItemId = fallbackItemId)
+                }
+
+                MetaKeywordSource.IMDB -> MdbListMetadataService.shouldFetchKeywordsForMeta(
+                    meta = meta,
+                    fallbackItemId = fallbackItemId,
+                    settings = settings,
+                )
+            }
+        }
+    }
+
+    private fun canResolveTmdbIdForKeywords(
+        meta: MetaDetails,
+        fallbackItemId: String,
+    ): Boolean = listOf(meta.id, meta.imdbId, fallbackItemId).any { value ->
+        val normalized = value
+            ?.trim()
+            .orEmpty()
+            .removePrefix("tmdb:")
+            .removePrefix("movie:")
+            .removePrefix("series:")
+            .substringBefore(':')
+            .substringBefore('/')
+            .trim()
+        normalized.isNotEmpty() &&
+            (normalized.all(Char::isDigit) || normalized.startsWith("tt", ignoreCase = true))
     }
 
     private fun shouldApplyMoreLikeThisSource(meta: MetaDetails): Boolean {
@@ -572,11 +638,14 @@ object MetaDetailsRepository {
         val trackingSettings = TrackingSettingsRepository.uiState.value
         val traktAuthMode = TraktAuthRepository.uiState.value.mode
         val tmdbSettings = TmdbSettingsRepository.snapshot()
+        val keywordSettings = MetaScreenSettingsRepository.keywordsSettings()
         return buildString {
             append("${settings.enabled}:${settings.apiKey.trim()}:$providers")
             append("|mdblist_account=${settings.accountScope.takeUnless { settings.hasApiKey }}")
             append("|more_like=${trackingSettings.moreLikeThisSource}:$traktAuthMode")
             append("|tmdb=${tmdbSettings.enabled}:${tmdbSettings.useMoreLikeThis}:${tmdbSettings.language}")
+            append("|keywords=${keywordSettings.sectionEnabled}:${keywordSettings.sources.map { it.id }.sorted()}")
+            append("|keyword_sources=tmdb_key=${TmdbSettingsRepository.effectiveApiKey().isNotBlank()}:mdblist_credentials=${settings.hasCredentials}")
         }
     }
 

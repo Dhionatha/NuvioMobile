@@ -109,6 +109,7 @@ import com.nuvio.app.features.details.components.CommentDetailSheet
 import com.nuvio.app.features.details.components.DetailAdditionalInfoSection
 import com.nuvio.app.features.details.components.DetailCastSection
 import com.nuvio.app.features.details.components.DetailCommentsSection
+import com.nuvio.app.features.details.components.DetailKeywordsSection
 import com.nuvio.app.features.details.components.CinematicHeaderBackdrop
 import com.nuvio.app.features.details.components.DetailFloatingHeader
 import com.nuvio.app.features.details.components.DetailHero
@@ -2540,6 +2541,7 @@ private fun metaSectionHasContent(
         MetaScreenSectionKey.DETAILS -> hasAdditionalInfoSection
         MetaScreenSectionKey.COLLECTION -> !hasEpisodes && hasCollectionSection
         MetaScreenSectionKey.MORE_LIKE_THIS -> hasMoreLikeThisSection
+        MetaScreenSectionKey.KEYWORDS -> meta.keywords.isNotEmpty()
     }
 
 @Composable
@@ -2615,6 +2617,7 @@ private fun ConfiguredMetaSections(
             MetaScreenSectionKey.DETAILS -> hasAdditionalInfoSection
             MetaScreenSectionKey.COLLECTION -> !hasEpisodes && hasCollectionSection
             MetaScreenSectionKey.MORE_LIKE_THIS -> hasMoreLikeThisSection
+            MetaScreenSectionKey.KEYWORDS -> meta.keywords.isNotEmpty()
         }
     }
 
@@ -2758,6 +2761,12 @@ private fun ConfiguredMetaSections(
                         onPosterClick = onOpenMeta,
                     )
                 }
+            }
+            MetaScreenSectionKey.KEYWORDS -> {
+                DetailKeywordsSection(
+                    keywords = meta.keywords,
+                    showHeader = showHeader,
+                )
             }
         }
     }
