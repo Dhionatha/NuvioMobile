@@ -291,6 +291,9 @@ fun TabletDetailHero(
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    keywordFilterCheckAvailable: Boolean = false,
+    keywordCheckInProgress: Boolean = false,
+    onCheckKeywords: (() -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
@@ -361,6 +364,9 @@ fun TabletDetailHero(
                     parentsGuideClick = parentsGuideClick,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
+                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
+                    keywordCheckInProgress = keywordCheckInProgress,
+                    onCheckKeywords = onCheckKeywords,
                 )
                 AnimatedVisibility(
                     visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
@@ -457,6 +463,9 @@ private fun TabletHeroMetaRow(
     parentsGuideClick: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    keywordFilterCheckAvailable: Boolean = false,
+    keywordCheckInProgress: Boolean = false,
+    onCheckKeywords: (() -> Unit)? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val seasonCount = remember(meta.videos) {
@@ -525,6 +534,12 @@ private fun TabletHeroMetaRow(
                     onDismiss = { showIndicatorPicker = false },
                 )
             }
+        }
+        if (keywordFilterCheckAvailable && onCheckKeywords != null) {
+            KeywordFilterCheckChip(
+                inProgress = keywordCheckInProgress,
+                onClick = onCheckKeywords,
+            )
         }
         if (validImdbRating != null) {
             Row(

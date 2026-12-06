@@ -32,6 +32,14 @@ internal expect object ParentsGuideIndicatorStorage {
     fun loadProfilePayload(): String?
     fun saveProfilePayload(payload: String)
 
+    /**
+     * Profile-scoped keyword-filter state: keyword-derived indicators, per-title check
+     * fingerprints and dismissals. Kept separate from the user's manually chosen indicators so a
+     * keyword result never overwrites a choice the user made by hand.
+     */
+    fun loadKeywordFilterPayload(): String?
+    fun saveKeywordFilterPayload(payload: String)
+
     /** Device-wide cache of episode key -> episode IMDb id (not profile-specific). */
     fun loadEpisodeImdbIdsPayload(): String?
     fun saveEpisodeImdbIdsPayload(payload: String)

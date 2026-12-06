@@ -10,6 +10,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val artworkBadgeKey = "parents_guide_indicator_artwork_badge"
     private const val artworkGuideIconKey = "parents_guide_indicator_artwork_guide_icon"
     private const val payloadKey = "parents_guide_indicators"
+    private const val keywordFilterKey = "parents_guide_keyword_filter"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
     private const val titleImdbAliasesKey = "title_imdb_aliases"
 
@@ -68,6 +69,16 @@ internal actual object ParentsGuideIndicatorStorage {
         NSUserDefaults.standardUserDefaults.setObject(
             payload,
             forKey = ProfileScopedKey.of(payloadKey),
+        )
+    }
+
+    actual fun loadKeywordFilterPayload(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(keywordFilterKey))
+
+    actual fun saveKeywordFilterPayload(payload: String) {
+        NSUserDefaults.standardUserDefaults.setObject(
+            payload,
+            forKey = ProfileScopedKey.of(keywordFilterKey),
         )
     }
 

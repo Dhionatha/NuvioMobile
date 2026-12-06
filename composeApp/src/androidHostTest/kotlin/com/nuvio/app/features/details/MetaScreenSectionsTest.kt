@@ -191,6 +191,47 @@ class MetaScreenSectionsTest {
         )
     }
 
+    @Test
+    fun unwantedKeywordsDefaultToDisabledWithNoKeywordsAndNoMdbList() {
+        MetaScreenSettingsRepository.ensureLoaded()
+
+        val state = MetaScreenSettingsRepository.uiState.value
+        assertFalse(state.unwantedKeywordsEnabled)
+        assertTrue(state.unwantedKeywords.isEmpty())
+        assertFalse(state.unwantedKeywordsCheckMdbList)
+    }
+
+    @Test
+    fun unwantedKeywordsRoundTripThroughTheProfilePayload() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
+        MetaScreenSettingsRepository.setUnwantedKeywordsCheckMdbList(true)
+        MetaScreenSettingsRepository.addUnwantedKeyword("  Graphic   Violence ")
+        MetaScreenSettingsRepository.addUnwantedKeyword("graphic violence")
+        MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
+
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        val state = MetaScreenSettingsRepository.uiState.value
+        assertTrue(state.unwantedKeywordsEnabled)
+        assertTrue(state.unwantedKeywordsCheckMdbList)
+        assertEquals(listOf("Graphic Violence", "Nudity"), state.unwantedKeywords)
+    }
+
+    @Test
+    fun removingAnUnwantedKeywordIgnoresCaseAndPunctuation() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.addUnwantedKeyword("Sci-Fi")
+        MetaScreenSettingsRepository.addUnwantedKeyword("nudity")
+
+        MetaScreenSettingsRepository.removeUnwantedKeyword("sci fi")
+
+        assertEquals(
+            listOf("nudity"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywords,
+        )
+    }
+
     private companion object {
         const val LegacyPayload = """
             {"items":[

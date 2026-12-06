@@ -9,7 +9,9 @@ import org.robolectric.annotation.Config
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -21,7 +23,13 @@ class ParentsGuideIndicatorRepositoryTest {
             .edit()
             .clear()
             .commit()
+        context.getSharedPreferences("nuvio_meta_screen_settings", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         ParentsGuideIndicatorStorage.initialize(context)
+        MetaScreenSettingsStorage.initialize(context)
+        MetaScreenSettingsRepository.clearLocalState()
         ParentsGuideIndicatorRepository.onProfileChanged()
     }
 
@@ -269,6 +277,159 @@ class ParentsGuideIndicatorRepositoryTest {
         assertEquals(
             mapOf("tt1111111" to ParentsGuideCompatibility.POSSIBLE),
             ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
+    fun keywordMatchRaisesTheIndicatorAndSurvivesReload() {
+        enableKeywordFilter()
+        val settings = keywordSettings()
+        assertTrue(ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck("tt1234567", settings))
+
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = settings,
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertFalse(ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck("tt1234567", settings))
+
+        ParentsGuideIndicatorRepository.onProfileChanged()
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
+    fun confirmedNoMatchClearsOnlyTheKeywordDerivedFlag() {
+        enableKeywordFilter()
+        val settings = keywordSettings()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1111111",
+            settings = settings,
+            manual = false,
+            matchedKeyword = "violence",
+        )
+        ParentsGuideIndicatorRepository.setIndicator("tt2222222", ParentsGuideCompatibility.POSSIBLE)
+
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1111111",
+            settings = settings,
+            manual = true,
+            matchedKeyword = null,
+        )
+
+        assertEquals(
+            mapOf("tt2222222" to ParentsGuideCompatibility.POSSIBLE),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
+    fun manualIndicatorWinsOverAKeywordFlag() {
+        enableKeywordFilter()
+        val settings = keywordSettings()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = settings,
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        ParentsGuideIndicatorRepository.setIndicator("tt1234567", ParentsGuideCompatibility.NO_INCOMPATIBILITY)
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.NO_INCOMPATIBILITY),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        // The explicit choice also suppresses the automatic check for the current settings.
+        assertFalse(ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck("tt1234567", settings))
+    }
+
+    @Test
+    fun disablingTheFilterDropsKeywordDerivedFlags() {
+        enableKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(false)
+
+        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+    }
+
+    @Test
+    fun changingTheKeywordListDropsPreviousResultsAndAllowsACheckAgain() {
+        enableKeywordFilter(listOf("violence"))
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        MetaScreenSettingsRepository.addUnwantedKeyword("nudity")
+
+        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+        assertTrue(
+            ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck(
+                "tt1234567",
+                keywordSettings(),
+            ),
+        )
+    }
+
+    @Test
+    fun completedManualCheckSuppressesTheAutomaticCheck() {
+        enableKeywordFilter()
+        val settings = keywordSettings()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = settings,
+            manual = true,
+            matchedKeyword = null,
+        )
+
+        assertFalse(ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck("tt1234567", settings))
+    }
+
+    @Test
+    fun resultsComputedForStaleSettingsAreIgnored() {
+        enableKeywordFilter()
+        val staleSettings = keywordSettings()
+        MetaScreenSettingsRepository.addUnwantedKeyword("nudity")
+
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = staleSettings,
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+    }
+
+    private fun enableKeywordFilter(keywords: List<String> = listOf("violence")) {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
+        keywords.forEach(MetaScreenSettingsRepository::addUnwantedKeyword)
+    }
+
+    private fun keywordSettings(): UnwantedKeywordsSettings {
+        val state = MetaScreenSettingsRepository.uiState.value
+        return UnwantedKeywordsSettings(
+            enabled = state.unwantedKeywordsEnabled,
+            keywords = state.unwantedKeywords,
+            checkMdbList = state.unwantedKeywordsCheckMdbList,
         )
     }
 }
