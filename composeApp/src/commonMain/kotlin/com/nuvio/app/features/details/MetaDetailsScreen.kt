@@ -711,6 +711,71 @@ fun MetaDetailsScreen(
                 val titleParentsGuideIndicator = titleGuideImdbId?.let {
                     parentsGuideIndicators.indicators[it]
                 }
+                val keywordFilterSettings = remember(
+                    metaScreenSettingsUiState.unwantedKeywordsEnabled,
+                    metaScreenSettingsUiState.unwantedKeywords,
+                    metaScreenSettingsUiState.unwantedKeywordsCheckMdbList,
+                ) {
+                    UnwantedKeywordsSettings(
+                        enabled = metaScreenSettingsUiState.unwantedKeywordsEnabled,
+                        keywords = metaScreenSettingsUiState.unwantedKeywords,
+                        checkMdbList = metaScreenSettingsUiState.unwantedKeywordsCheckMdbList,
+                    )
+                }
+                val keywordFilterCheckAvailable = metaScreenSettingsUiState.showParentsGuide &&
+                    keywordFilterSettings.enabled &&
+                    keywordFilterSettings.normalizedKeywords.isNotEmpty() &&
+                    titleGuideImdbId != null
+                var keywordCheckInProgress by remember(type, id) { mutableStateOf(false) }
+                LaunchedEffect(
+                    meta.id,
+                    titleGuideImdbId,
+                    metaScreenSettingsUiState.showParentsGuide,
+                    keywordFilterSettings,
+                ) {
+                    ParentsGuideIndicatorRepository.ensureLoaded()
+                    ParentsGuideIndicatorRepository.onUnwantedKeywordsSettingsChanged()
+                    val guideImdbId = titleGuideImdbId ?: return@LaunchedEffect
+                    if (!keywordFilterSettings.enabled) return@LaunchedEffect
+                    if (!metaScreenSettingsUiState.showParentsGuide) return@LaunchedEffect
+                    KeywordFilterRepository.check(
+                        meta = meta,
+                        fallbackItemId = id,
+                        imdbId = guideImdbId,
+                        settings = keywordFilterSettings,
+                        manual = false,
+                    )
+                }
+                val onCheckKeywords: () -> Unit = {
+                    val guideImdbId = titleGuideImdbId
+                    if (guideImdbId != null && keywordFilterCheckAvailable && !keywordCheckInProgress) {
+                        detailsScope.launch {
+                            if (keywordCheckInProgress) return@launch
+                            keywordCheckInProgress = true
+                            try {
+                                val result = KeywordFilterRepository.check(
+                                    meta = meta,
+                                    fallbackItemId = id,
+                                    imdbId = guideImdbId,
+                                    settings = keywordFilterSettings,
+                                    manual = true,
+                                )
+                                val message = when (result) {
+                                    is KeywordCheckResult.Matched ->
+                                        getString(Res.string.details_keyword_filter_match, result.keyword)
+                                    KeywordCheckResult.NoMatch ->
+                                        getString(Res.string.details_keyword_filter_no_match)
+                                    KeywordCheckResult.Failed ->
+                                        getString(Res.string.details_keyword_filter_failed)
+                                    KeywordCheckResult.Skipped -> null
+                                }
+                                if (message != null) NuvioToastController.show(message)
+                            } finally {
+                                keywordCheckInProgress = false
+                            }
+                        }
+                    }
+                }
                 val metaPreview = remember(meta) { meta.toMetaPreview() }
                 val todayIsoDate = CurrentDateProvider.todayIsoDate()
                 val isSaved = remember(
@@ -1465,6 +1530,9 @@ fun MetaDetailsScreen(
                                                 onOpenExternalUrl = openExternalUrl,
                                                 parentsGuideIndicator = titleParentsGuideIndicator,
                                                 parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
+                                                keywordFilterCheckAvailable = keywordFilterCheckAvailable,
+                                                keywordCheckInProgress = keywordCheckInProgress,
+                                                onCheckKeywords = onCheckKeywords,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
                                                         DetailActions(
@@ -1602,6 +1670,9 @@ fun MetaDetailsScreen(
                                         onOpenExternalUrl = openExternalUrl,
                                         parentsGuideIndicator = titleParentsGuideIndicator,
                                         parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
+                                        keywordFilterCheckAvailable = keywordFilterCheckAvailable,
+                                        keywordCheckInProgress = keywordCheckInProgress,
+                                        onCheckKeywords = onCheckKeywords,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
@@ -2475,6 +2546,9 @@ private fun LazyListScope.configuredMetaSectionItems(
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
+    keywordFilterCheckAvailable: Boolean,
+    keywordCheckInProgress: Boolean,
+    onCheckKeywords: (() -> Unit)?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2540,6 +2614,9 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
+                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
+                    keywordCheckInProgress = keywordCheckInProgress,
+                    onCheckKeywords = onCheckKeywords,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
@@ -2730,6 +2807,9 @@ private fun ConfiguredMetaSections(
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
+    keywordFilterCheckAvailable: Boolean,
+    keywordCheckInProgress: Boolean,
+    onCheckKeywords: (() -> Unit)?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2763,6 +2843,9 @@ private fun ConfiguredMetaSections(
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
+                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
+                    keywordCheckInProgress = keywordCheckInProgress,
+                    onCheckKeywords = onCheckKeywords,
                 )
             }
             MetaScreenSectionKey.WHERE_TO_WATCH -> {

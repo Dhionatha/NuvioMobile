@@ -22,7 +22,7 @@ internal object KeywordsRepository {
                     mediaType = meta.type,
                     fallbackImdbId = meta.imdbId ?: fallbackItemId.takeIf { it.trim().startsWith("tt", ignoreCase = true) },
                 ) ?: return@async emptyList()
-                TmdbService.fetchKeywords(tmdbId = tmdbId, mediaType = meta.type)
+                TmdbService.fetchKeywords(tmdbId = tmdbId, mediaType = meta.type).orEmpty()
             }
             val imdbKeywords = async {
                 if (MetaKeywordSource.IMDB !in sources) return@async emptyList()

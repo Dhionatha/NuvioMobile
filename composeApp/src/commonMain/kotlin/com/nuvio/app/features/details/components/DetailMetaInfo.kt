@@ -93,6 +93,9 @@ fun DetailMetaInfo(
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    keywordFilterCheckAvailable: Boolean = false,
+    keywordCheckInProgress: Boolean = false,
+    onCheckKeywords: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
@@ -124,7 +127,8 @@ fun DetailMetaInfo(
             ageBadge != null ||
             parentsGuideClick != null ||
             validImdbRating != null ||
-            ratingState.isAvailable
+            ratingState.isAvailable ||
+            (keywordFilterCheckAvailable && onCheckKeywords != null)
         if (hasMetaRow) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -176,6 +180,12 @@ fun DetailMetaInfo(
                         imdbId = titleImdbId,
                         indicator = parentsGuideIndicator,
                         onDismiss = { showIndicatorPicker = false },
+                    )
+                }
+                if (keywordFilterCheckAvailable && onCheckKeywords != null) {
+                    KeywordFilterCheckChip(
+                        inProgress = keywordCheckInProgress,
+                        onClick = onCheckKeywords,
                     )
                 }
                 if (validImdbRating != null) {

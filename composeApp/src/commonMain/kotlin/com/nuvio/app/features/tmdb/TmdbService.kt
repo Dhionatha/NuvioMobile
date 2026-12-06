@@ -53,9 +53,15 @@ object TmdbService {
         return null
     }
 
-    suspend fun fetchKeywords(tmdbId: String, mediaType: String): List<String> {
+    /**
+     * Fetches the keywords TMDB associates with a title.
+     *
+     * Returns `null` when the request could not be made or failed, so callers can distinguish a
+     * failed lookup from a successful one that simply has no keywords.
+     */
+    suspend fun fetchKeywords(tmdbId: String, mediaType: String): List<String>? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
-        if (apiKey.isEmpty()) return emptyList()
+        if (apiKey.isEmpty()) return null
 
         val numericId = tmdbId
             .trim()
@@ -63,14 +69,14 @@ object TmdbService {
             .substringBefore(':')
             .substringBefore('/')
             .toIntOrNull()
-            ?: return emptyList()
+            ?: return null
 
         val endpoint = when (normalizeMediaType(mediaType)) {
             "movie" -> "movie/$numericId/keywords"
             "tv" -> "tv/$numericId/keywords"
-            else -> return emptyList()
+            else -> return null
         }
-        val response = fetch<TmdbKeywordsResponse>(endpoint = endpoint, apiKey = apiKey) ?: return emptyList()
+        val response = fetch<TmdbKeywordsResponse>(endpoint = endpoint, apiKey = apiKey) ?: return null
         return (response.keywords ?: response.results)
             .orEmpty()
             .mapNotNull { keyword -> keyword.name?.trim() }

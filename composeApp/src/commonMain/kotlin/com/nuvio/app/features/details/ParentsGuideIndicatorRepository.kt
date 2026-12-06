@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.Serializable
 
 /** Where the user's indicator choices are stored. */
 enum class ParentsGuideIndicatorScope(val storageId: String) {
@@ -66,6 +67,11 @@ object ParentsGuideIndicatorRepository {
     private var artworkGuideIcon = true
     private var globalIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
     private var profileIndicators: Map<String, ParentsGuideCompatibility> = emptyMap()
+    private var keywordFlags: Map<String, ParentsGuideCompatibility> = emptyMap()
+    private var keywordAutoChecked: Map<String, String> = emptyMap()
+    private var keywordManualChecked: Map<String, String> = emptyMap()
+    private var keywordDismissed: Map<String, String> = emptyMap()
+    private var keywordSettingsFingerprint: String = ""
 
     private val _uiState = MutableStateFlow(ParentsGuideIndicatorUiState())
     val uiState: StateFlow<ParentsGuideIndicatorUiState> = _uiState.asStateFlow()
@@ -103,13 +109,18 @@ object ParentsGuideIndicatorRepository {
         artworkGuideIcon = ParentsGuideIndicatorStorage.loadArtworkGuideIcon()
         globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
         profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
-        publish()
+        reloadKeywordFilterState()
     }
 
     fun onProfileChanged() {
         hasLoaded = false
         globalIndicators = emptyMap()
         profileIndicators = emptyMap()
+        keywordFlags = emptyMap()
+        keywordAutoChecked = emptyMap()
+        keywordManualChecked = emptyMap()
+        keywordDismissed = emptyMap()
+        keywordSettingsFingerprint = ""
         scope = ParentsGuideIndicatorScope.PROFILE
         _indicators.value = emptyMap()
         _uiState.value = ParentsGuideIndicatorUiState()
@@ -127,7 +138,7 @@ object ParentsGuideIndicatorRepository {
         ensureLoaded()
         globalIndicators = decodePayload(ParentsGuideIndicatorStorage.loadGlobalPayload())
         profileIndicators = decodePayload(ParentsGuideIndicatorStorage.loadProfilePayload())
-        publish()
+        reloadKeywordFilterState()
     }
 
     /**
@@ -192,6 +203,7 @@ object ParentsGuideIndicatorRepository {
     fun setIndicator(imdbId: String, value: ParentsGuideCompatibility?) {
         ensureLoaded()
         val normalizedId = imdbId.trim().takeIf { it.isNotEmpty() } ?: return
+        dismissKeywordFlag(normalizedId)
         val updated = activeIndicators().toMutableMap()
         if (value == null) {
             updated.remove(normalizedId)
@@ -224,6 +236,175 @@ object ParentsGuideIndicatorRepository {
         return globalIndicators.keys + profileIndicators.keys
     }
 
+    /**
+     * Reconciles the keyword-derived flags with the current unwanted-keyword settings.
+     *
+     * The flags are always profile-scoped and independent from the user's manual choices. They are
+     * discarded whenever the feature is turned off or the configured keyword list changes, because
+     * a result computed for an older list must never keep marking titles.
+     */
+    fun onUnwantedKeywordsSettingsChanged() {
+        if (!hasLoaded) {
+            ensureLoaded()
+            return
+        }
+        reconcileKeywordFilterSettings()
+    }
+
+    internal fun isLoaded(): Boolean = hasLoaded
+
+    /**
+     * Whether the automatic TMDB check still has work to do for [imdbId].
+     *
+     * A user-chosen indicator always wins and suppresses the automatic check. A completed manual
+     * check, a previous automatic check or an explicit dismissal for the current settings
+     * fingerprint also suppresses it, so the same title is not checked again until the settings
+     * change.
+     */
+    fun shouldRunAutoKeywordCheck(
+        imdbId: String,
+        settings: UnwantedKeywordsSettings,
+    ): Boolean {
+        ensureLoaded()
+        if (!settings.enabled || settings.normalizedKeywords.isEmpty()) return false
+        val normalizedId = imdbId.trim()
+        if (normalizedId.isEmpty()) return false
+        if (normalizedId in activeIndicators()) return false
+        val fingerprint = settings.fingerprint
+        if (keywordDismissed[normalizedId] == fingerprint) return false
+        if (keywordManualChecked[normalizedId] == fingerprint) return false
+        if (keywordAutoChecked[normalizedId] == fingerprint) return false
+        return true
+    }
+
+    /**
+     * Stores the outcome of a keyword check for one title.
+     *
+     * A match raises [ParentsGuideCompatibility.IDENTIFIED]; a confirmed no-match clears only the
+     * keyword-derived flag, leaving any user choice untouched. Results computed for settings that
+     * changed while the request was in flight are dropped.
+     */
+    fun recordKeywordCheck(
+        imdbId: String,
+        settings: UnwantedKeywordsSettings,
+        manual: Boolean,
+        matchedKeyword: String?,
+    ) {
+        ensureLoaded()
+        val normalizedId = imdbId.trim()
+        if (normalizedId.isEmpty() || !settings.enabled) return
+        if (settings.fingerprint != currentUnwantedKeywordsSettings().fingerprint) return
+        // An automatic result that lands after the user picked or cleared the indicator must not be
+        // stored as a latent keyword flag; a manual check is an explicit request, so it still runs.
+        if (!manual && keywordDismissed[normalizedId] == settings.fingerprint) return
+
+        keywordFlags = if (matchedKeyword != null) {
+            keywordFlags + (normalizedId to ParentsGuideCompatibility.IDENTIFIED)
+        } else {
+            keywordFlags - normalizedId
+        }
+        val fingerprint = settings.fingerprint
+        if (manual) {
+            keywordManualChecked = keywordManualChecked + (normalizedId to fingerprint)
+            keywordAutoChecked = keywordAutoChecked - normalizedId
+        } else {
+            keywordAutoChecked = keywordAutoChecked + (normalizedId to fingerprint)
+        }
+        persistKeywordFilterState()
+        publish()
+    }
+
+    private fun currentUnwantedKeywordsSettings(): UnwantedKeywordsSettings =
+        MetaScreenSettingsRepository.persistedUnwantedKeywordsSettings()
+
+    private fun reconcileKeywordFilterSettings() {
+        val settings = currentUnwantedKeywordsSettings()
+        val fingerprint = settings.fingerprint
+        if (!settings.enabled || keywordSettingsFingerprint != fingerprint) {
+            resetKeywordFilterState()
+        }
+        keywordSettingsFingerprint = fingerprint
+        persistKeywordFilterState()
+        publish()
+    }
+
+    private fun resetKeywordFilterState() {
+        keywordFlags = emptyMap()
+        keywordAutoChecked = emptyMap()
+        keywordManualChecked = emptyMap()
+        keywordDismissed = emptyMap()
+    }
+
+    /**
+     * A user picking or clearing the indicator is an explicit decision about this title. Drop the
+     * keyword-derived flag and remember the current settings fingerprint so the automatic check
+     * does not immediately put it back.
+     */
+    private fun dismissKeywordFlag(imdbId: String) {
+        keywordFlags = keywordFlags - imdbId
+        keywordAutoChecked = keywordAutoChecked - imdbId
+        keywordManualChecked = keywordManualChecked - imdbId
+        val settings = currentUnwantedKeywordsSettings()
+        if (settings.enabled) {
+            keywordDismissed = keywordDismissed + (imdbId to settings.fingerprint)
+        } else {
+            keywordDismissed = keywordDismissed - imdbId
+        }
+        persistKeywordFilterState()
+    }
+
+    /**
+     * Loads the persisted keyword state and reconciles it with the settings, reading them straight
+     * from storage when the settings repository has not loaded yet.
+     */
+    private fun reloadKeywordFilterState() {
+        loadKeywordFilterState()
+        reconcileKeywordFilterSettings()
+    }
+
+    private fun loadKeywordFilterState() {
+        val payload = ParentsGuideIndicatorStorage.loadKeywordFilterPayload()
+        if (payload.isNullOrBlank()) {
+            resetKeywordFilterState()
+            keywordSettingsFingerprint = ""
+            return
+        }
+        val parsed = runCatching {
+            json.decodeFromString<StoredKeywordFilterState>(payload)
+        }.getOrNull()
+        if (parsed == null) {
+            resetKeywordFilterState()
+            keywordSettingsFingerprint = ""
+            return
+        }
+        keywordSettingsFingerprint = parsed.settingsFingerprint
+        keywordFlags = parsed.flags.mapNotNull { (imdbId, stateId) ->
+            val normalizedId = imdbId.trim()
+            val compatibility = ParentsGuideCompatibility.fromStorageId(stateId)
+            if (normalizedId.isEmpty() || compatibility == null) null else normalizedId to compatibility
+        }.toMap()
+        keywordAutoChecked = parsed.autoChecked
+            .filter { (imdbId, fingerprint) -> imdbId.isNotBlank() && fingerprint.isNotBlank() }
+        keywordManualChecked = parsed.manualChecked
+            .filter { (imdbId, fingerprint) -> imdbId.isNotBlank() && fingerprint.isNotBlank() }
+        keywordDismissed = parsed.dismissed
+            .filter { (imdbId, fingerprint) -> imdbId.isNotBlank() && fingerprint.isNotBlank() }
+    }
+
+    private fun persistKeywordFilterState() {
+        ParentsGuideIndicatorStorage.saveKeywordFilterPayload(
+            json.encodeToString(
+                StoredKeywordFilterState(
+                    settingsFingerprint = keywordSettingsFingerprint,
+                    flags = keywordFlags.mapValues { (_, value) -> value.storageId },
+                    autoChecked = keywordAutoChecked,
+                    manualChecked = keywordManualChecked,
+                    dismissed = keywordDismissed,
+                ),
+            ),
+        )
+    }
+
     private fun activeIndicators(): Map<String, ParentsGuideCompatibility> = when (scope) {
         ParentsGuideIndicatorScope.GLOBAL -> globalIndicators
         ParentsGuideIndicatorScope.PROFILE -> profileIndicators
@@ -231,12 +412,22 @@ object ParentsGuideIndicatorRepository {
 
     private fun publish() {
         val active = activeIndicators()
-        _indicators.value = active
+        val settings = currentUnwantedKeywordsSettings()
+        val effective = if (settings.enabled && keywordFlags.isNotEmpty()) {
+            buildMap {
+                putAll(keywordFlags)
+                // A manual choice is always stronger than a keyword-derived flag.
+                putAll(active)
+            }
+        } else {
+            active
+        }
+        _indicators.value = effective
         _artworkBadgeEnabled.value = artworkBadge
         _artworkGuideIconEnabled.value = artworkGuideIcon
         _uiState.value = ParentsGuideIndicatorUiState(
             scope = scope,
-            indicators = active,
+            indicators = effective,
             placement = placement,
             floatingButton = floatingButton,
             artworkBadge = artworkBadge,
@@ -261,3 +452,12 @@ object ParentsGuideIndicatorRepository {
             indicators.mapValues { (_, value) -> value.storageId },
         )
 }
+
+@Serializable
+private data class StoredKeywordFilterState(
+    val settingsFingerprint: String = "",
+    val flags: Map<String, String> = emptyMap(),
+    val autoChecked: Map<String, String> = emptyMap(),
+    val manualChecked: Map<String, String> = emptyMap(),
+    val dismissed: Map<String, String> = emptyMap(),
+)
