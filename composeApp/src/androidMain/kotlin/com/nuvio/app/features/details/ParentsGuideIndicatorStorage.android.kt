@@ -12,6 +12,7 @@ internal actual object ParentsGuideIndicatorStorage {
     private const val artworkBadgeKey = "parents_guide_indicator_artwork_badge"
     private const val artworkGuideIconKey = "parents_guide_indicator_artwork_guide_icon"
     private const val payloadKey = "parents_guide_indicators"
+    private const val keywordFilterKey = "parents_guide_keyword_filter"
     private const val episodeImdbIdsKey = "episode_guide_imdb_ids"
     private const val titleImdbAliasesKey = "title_imdb_aliases"
 
@@ -88,6 +89,16 @@ internal actual object ParentsGuideIndicatorStorage {
         preferences
             ?.edit()
             ?.putString(ProfileScopedKey.of(payloadKey), payload)
+            ?.apply()
+    }
+
+    actual fun loadKeywordFilterPayload(): String? =
+        preferences?.getString(ProfileScopedKey.of(keywordFilterKey), null)
+
+    actual fun saveKeywordFilterPayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(keywordFilterKey), payload)
             ?.apply()
     }
 

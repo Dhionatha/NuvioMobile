@@ -893,6 +893,23 @@ internal fun settingsSearchEntries(
         )
     }
 
+    val detailKeywordsSection = stringResource(Res.string.settings_meta_section_keywords)
+    listOf(
+        PlaybackSearchRow("meta-keywords-section", stringResource(Res.string.settings_meta_keywords), stringResource(Res.string.settings_meta_keywords_description)),
+        PlaybackSearchRow("meta-keyword-sources", stringResource(Res.string.settings_meta_keyword_sources), stringResource(Res.string.settings_meta_keyword_sources_description)),
+        PlaybackSearchRow("meta-unwanted-keywords", stringResource(Res.string.settings_meta_unwanted_keywords), stringResource(Res.string.settings_meta_unwanted_keywords_description)),
+        PlaybackSearchRow("meta-unwanted-keywords-mdblist", stringResource(Res.string.settings_meta_unwanted_keywords_check_mdblist), stringResource(Res.string.settings_meta_unwanted_keywords_check_mdblist_description)),
+    ).forEach { row ->
+        addRow(
+            page = SettingsPage.MetaScreen,
+            key = row.key,
+            title = row.title,
+            description = row.description,
+            pageLabel = detailPage,
+            section = detailKeywordsSection,
+        )
+    }
+
     addPage(
         page = SettingsPage.TmdbEnrichment,
         key = "tmdb",
