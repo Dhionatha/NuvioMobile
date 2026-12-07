@@ -20,7 +20,9 @@ class MetaScreenSectionsTest {
     fun initialize() {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("nuvio_meta_screen_settings", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("nuvio_unwanted_keywords", Context.MODE_PRIVATE).edit().clear().commit()
         MetaScreenSettingsStorage.initialize(context)
+        UnwantedKeywordsStorage.initialize(context)
         MetaScreenSettingsRepository.clearLocalState()
     }
 
@@ -199,13 +201,17 @@ class MetaScreenSectionsTest {
         assertFalse(state.unwantedKeywordsEnabled)
         assertTrue(state.unwantedKeywords.isEmpty())
         assertFalse(state.unwantedKeywordsCheckMdbList)
+        assertEquals(UnwantedKeywordsCheckPlacement.Default, state.unwantedKeywordsCheckPlacement)
     }
 
     @Test
-    fun unwantedKeywordsRoundTripThroughTheProfilePayload() {
+    fun unwantedKeywordSettingsAndListRoundTripAcrossReloads() {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
         MetaScreenSettingsRepository.setUnwantedKeywordsCheckMdbList(true)
+        MetaScreenSettingsRepository.setUnwantedKeywordsCheckPlacement(
+            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
+        )
         MetaScreenSettingsRepository.addUnwantedKeyword("  Graphic   Violence ")
         MetaScreenSettingsRepository.addUnwantedKeyword("graphic violence")
         MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
@@ -215,7 +221,53 @@ class MetaScreenSectionsTest {
         val state = MetaScreenSettingsRepository.uiState.value
         assertTrue(state.unwantedKeywordsEnabled)
         assertTrue(state.unwantedKeywordsCheckMdbList)
+        assertEquals(UnwantedKeywordsCheckPlacement.BESIDE_GUIDE, state.unwantedKeywordsCheckPlacement)
         assertEquals(listOf("Graphic Violence", "Nudity"), state.unwantedKeywords)
+    }
+
+    @Test
+    fun unwantedKeywordListLivesInTheAccountWideStorage() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
+
+        val profilePayload = MetaScreenSettingsStorage.loadPayload().orEmpty()
+        assertFalse(profilePayload.contains("Nudity"))
+        assertTrue(UnwantedKeywordsStorage.loadPayload().orEmpty().contains("Nudity"))
+
+        // Switching profiles reloads the same account-wide list instead of clearing it.
+        MetaScreenSettingsRepository.onProfileChanged()
+        assertEquals(listOf("Nudity"), MetaScreenSettingsRepository.uiState.value.unwantedKeywords)
+    }
+
+    @Test
+    fun legacyProfileKeywordsMigrateToTheAccountWideStorage() {
+        MetaScreenSettingsStorage.savePayload(
+            """{"unwanted_keywords":["Graphic Violence","Nudity"],"unwanted_keywords_enabled":true}""",
+        )
+
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        val state = MetaScreenSettingsRepository.uiState.value
+        assertTrue(state.unwantedKeywordsEnabled)
+        assertEquals(listOf("Graphic Violence", "Nudity"), state.unwantedKeywords)
+        assertTrue(UnwantedKeywordsStorage.loadPayload().orEmpty().contains("Nudity"))
+    }
+
+    @Test
+    fun resettingDefaultsKeepsTheSharedKeywordList() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
+        MetaScreenSettingsRepository.setUnwantedKeywordsCheckPlacement(
+            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
+        )
+        MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
+
+        MetaScreenSettingsRepository.resetToDefaults()
+
+        val state = MetaScreenSettingsRepository.uiState.value
+        assertFalse(state.unwantedKeywordsEnabled)
+        assertEquals(UnwantedKeywordsCheckPlacement.Default, state.unwantedKeywordsCheckPlacement)
+        assertEquals(listOf("Nudity"), state.unwantedKeywords)
     }
 
     @Test

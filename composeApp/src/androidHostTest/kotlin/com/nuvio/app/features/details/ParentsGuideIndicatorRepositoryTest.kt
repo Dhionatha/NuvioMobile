@@ -27,8 +27,13 @@ class ParentsGuideIndicatorRepositoryTest {
             .edit()
             .clear()
             .commit()
+        context.getSharedPreferences("nuvio_unwanted_keywords", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
         ParentsGuideIndicatorStorage.initialize(context)
         MetaScreenSettingsStorage.initialize(context)
+        UnwantedKeywordsStorage.initialize(context)
         MetaScreenSettingsRepository.clearLocalState()
         ParentsGuideIndicatorRepository.onProfileChanged()
     }
