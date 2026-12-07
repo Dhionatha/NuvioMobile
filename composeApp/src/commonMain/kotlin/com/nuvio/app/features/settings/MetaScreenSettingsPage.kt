@@ -26,9 +26,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +42,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,10 +82,13 @@ import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideOverlay
 import com.nuvio.app.features.details.WatchProviderOfferCategory
+import com.nuvio.app.features.details.filterKeywordSuggestions
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.tmdb.TmdbConfig
+import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.supportsPosterNavigationMotion
+import kotlinx.coroutines.delay
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_reorder
 import nuvio.composeapp.generated.resources.action_reset
@@ -130,6 +136,8 @@ import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_empt
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list_description
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_remove
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_searching
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_suggestions
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards
 import nuvio.composeapp.generated.resources.settings_meta_episode_cards_description
 import nuvio.composeapp.generated.resources.settings_meta_episode_style_horizontal
@@ -542,7 +550,28 @@ private fun UnwantedKeywordsEditor(
     keywords: List<String>,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var suggestions by remember { mutableStateOf(emptyList<String>()) }
     val tokens = MaterialTheme.nuvio
+
+    LaunchedEffect(draft) {
+        val query = draft.trim()
+        if (query.length < KeywordSuggestionMinChars) {
+            searching = false
+            suggestions = emptyList()
+            return@LaunchedEffect
+        }
+        searching = true
+        suggestions = emptyList()
+        delay(KeywordSuggestionDebounceMillis)
+        suggestions = filterKeywordSuggestions(
+            query = query,
+            results = TmdbService.searchKeywords(query).map { it.name },
+            existing = keywords,
+        )
+        searching = false
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -596,6 +625,17 @@ private fun UnwantedKeywordsEditor(
                 singleLine = true,
                 label = { Text(stringResource(Res.string.settings_meta_unwanted_keywords_add)) },
                 placeholder = { Text(stringResource(Res.string.settings_meta_unwanted_keywords_add_hint)) },
+                trailingIcon = if (searching) {
+                    {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = tokens.colors.textMuted,
+                        )
+                    }
+                } else {
+                    null
+                },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = tokens.colors.borderFocus.copy(alpha = tokens.opacity.strong),
                     unfocusedBorderColor = tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium),
@@ -614,8 +654,55 @@ private fun UnwantedKeywordsEditor(
                 Text(stringResource(Res.string.settings_meta_unwanted_keywords_add_action))
             }
         }
+        if (searching && suggestions.isEmpty()) {
+            Text(
+                text = stringResource(Res.string.settings_meta_unwanted_keywords_searching),
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.colors.textMuted,
+            )
+        }
+        if (suggestions.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(Res.string.settings_meta_unwanted_keywords_suggestions),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tokens.colors.textMuted,
+                )
+                suggestions.forEach { suggestion ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) {
+                                MetaScreenSettingsRepository.addUnwantedKeyword(suggestion)
+                                draft = ""
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = tokens.colors.textMuted,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = suggestion,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = tokens.colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
+
+private const val KeywordSuggestionMinChars = 2
+private const val KeywordSuggestionDebounceMillis = 350L
 
 @Composable
 private fun UnwantedKeywordChip(

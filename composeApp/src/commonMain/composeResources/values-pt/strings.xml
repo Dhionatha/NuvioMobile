@@ -767,12 +767,14 @@
     <string name="settings_meta_unwanted_keywords_list_description">A correspondência ignora maiúsculas e pontuação e funciona por palavras inteiras, por isso “violence” também corresponde a “graphic violence”.</string>
     <string name="settings_meta_unwanted_keywords_empty">Ainda não há palavras-chave. Adiciona uma abaixo.</string>
     <string name="settings_meta_unwanted_keywords_add">Adicionar palavra-chave</string>
-    <string name="settings_meta_unwanted_keywords_add_hint">ex.: violência gráfica</string>
+    <string name="settings_meta_unwanted_keywords_add_hint">ex.: graphic violence</string>
     <string name="settings_meta_unwanted_keywords_add_action">Adicionar</string>
     <string name="settings_meta_unwanted_keywords_remove">Remover %1$s</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist">Verificar também no MDBList</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist_description">As verificações manuais também consultam palavras-chave do IMDb através do MDBList. As automáticas usam apenas o TMDB.</string>
-    <string name="settings_meta_unwanted_keywords_auto_note">As verificações automáticas executam-se ao abrir um título e usam apenas o TMDB. Usa “Verificar palavras-chave” na página de detalhes para uma verificação manual.</string>
+    <string name="settings_meta_unwanted_keywords_auto_note">As verificações automáticas executam-se ao abrir um título e usam apenas o TMDB. Usa “Verificar palavras-chave” no seletor do indicador de conteúdo para uma verificação manual.</string>
+    <string name="settings_meta_unwanted_keywords_suggestions">Sugestões</string>
+    <string name="settings_meta_unwanted_keywords_searching">A procurar no TMDB…</string>
     <string name="settings_meta_episode_cards">Cartões de episódios</string>
     <string name="settings_meta_episode_cards_description">Escolhe como os episódios são apresentados na página de metadados.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>

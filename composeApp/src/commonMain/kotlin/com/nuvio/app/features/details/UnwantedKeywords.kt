@@ -35,6 +35,7 @@ data class UnwantedKeywordsSettings(
 private const val KeywordFingerprintSeparator = "\u001F"
 internal const val MaxUnwantedKeywords = 200
 internal const val MaxUnwantedKeywordLength = 80
+internal const val MaxKeywordSuggestions = 6
 
 /**
  * Normalizes a keyword (or a keyword from a provider) for whole-word matching.
@@ -112,4 +113,36 @@ internal fun findMatchingUnwantedKeyword(
         if (normalizedKeywords.any { " $it ".contains(paddedNeedle) }) return unwanted
     }
     return null
+}
+
+/**
+ * Filters provider keyword suggestions for the settings autocomplete.
+ *
+ * Suggestions keep the provider's relevance order, are trimmed and whitespace-collapsed, skip
+ * keywords the user already configured (compared by their normalized form) and are bounded, so
+ * the list stays short and never repeats a chip that is already on screen.
+ */
+internal fun filterKeywordSuggestions(
+    query: String,
+    results: List<String>,
+    existing: List<String>,
+    limit: Int = MaxKeywordSuggestions,
+): List<String> {
+    if (query.isBlank() || limit <= 0) return emptyList()
+    val seen = existing
+        .map(::normalizeUnwantedKeyword)
+        .filter(String::isNotEmpty)
+        .toMutableSet()
+    val suggestions = mutableListOf<String>()
+    results.forEach { raw ->
+        val display = raw.trim()
+            .replace(Regex("\\s+"), " ")
+            .take(MaxUnwantedKeywordLength)
+        val normalized = normalizeUnwantedKeyword(display)
+        if (normalized.isEmpty()) return@forEach
+        if (!seen.add(normalized)) return@forEach
+        suggestions += display
+        if (suggestions.size >= limit) return suggestions
+    }
+    return suggestions
 }

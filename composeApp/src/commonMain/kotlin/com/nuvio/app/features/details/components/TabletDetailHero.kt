@@ -291,7 +291,6 @@ fun TabletDetailHero(
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
-    keywordFilterCheckAvailable: Boolean = false,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
 ) {
@@ -364,7 +363,6 @@ fun TabletDetailHero(
                     parentsGuideClick = parentsGuideClick,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
-                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
                 )
@@ -463,7 +461,6 @@ private fun TabletHeroMetaRow(
     parentsGuideClick: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
-    keywordFilterCheckAvailable: Boolean = false,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
 ) {
@@ -525,6 +522,8 @@ private fun TabletHeroMetaRow(
                 ParentsGuideIndicatorButton(
                     imdbId = titleImdbId,
                     indicator = parentsGuideIndicator,
+                    onCheckKeywords = onCheckKeywords,
+                    checkInProgress = keywordCheckInProgress,
                 )
             }
             if (showIndicatorPicker) {
@@ -532,14 +531,10 @@ private fun TabletHeroMetaRow(
                     imdbId = titleImdbId,
                     indicator = parentsGuideIndicator,
                     onDismiss = { showIndicatorPicker = false },
+                    onCheckKeywords = onCheckKeywords,
+                    checkInProgress = keywordCheckInProgress,
                 )
             }
-        }
-        if (keywordFilterCheckAvailable && onCheckKeywords != null) {
-            KeywordFilterCheckChip(
-                inProgress = keywordCheckInProgress,
-                onClick = onCheckKeywords,
-            )
         }
         if (validImdbRating != null) {
             Row(
