@@ -1432,9 +1432,8 @@ fun MetaDetailsScreen(
                                                 onOpenExternalUrl = openExternalUrl,
                                                 parentsGuideIndicator = titleParentsGuideIndicator,
                                                 parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
-                                                keywordFilterCheckAvailable = keywordFilterCheckAvailable,
                                                 keywordCheckInProgress = keywordCheckInProgress,
-                                                onCheckKeywords = onCheckKeywords,
+                                                onCheckKeywords = if (keywordFilterCheckAvailable) onCheckKeywords else null,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
                                                         DetailActions(
@@ -1574,9 +1573,8 @@ fun MetaDetailsScreen(
                                         onOpenExternalUrl = openExternalUrl,
                                         parentsGuideIndicator = titleParentsGuideIndicator,
                                         parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
-                                        keywordFilterCheckAvailable = keywordFilterCheckAvailable,
                                         keywordCheckInProgress = keywordCheckInProgress,
-                                        onCheckKeywords = onCheckKeywords,
+                                        onCheckKeywords = if (keywordFilterCheckAvailable) onCheckKeywords else null,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
@@ -2348,7 +2346,6 @@ private fun LazyListScope.configuredMetaSectionItems(
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
-    keywordFilterCheckAvailable: Boolean,
     keywordCheckInProgress: Boolean,
     onCheckKeywords: (() -> Unit)?,
     sharedTransitionScope: SharedTransitionScope?,
@@ -2436,7 +2433,6 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
-                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
                     sharedTransitionScope = sharedTransitionScope,
@@ -2675,7 +2671,6 @@ private fun ConfiguredMetaSections(
     onOpenExternalUrl: ((String) -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility?,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
-    keywordFilterCheckAvailable: Boolean,
     keywordCheckInProgress: Boolean,
     onCheckKeywords: (() -> Unit)?,
     sharedTransitionScope: SharedTransitionScope?,
@@ -2730,7 +2725,6 @@ private fun ConfiguredMetaSections(
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
-                    keywordFilterCheckAvailable = keywordFilterCheckAvailable,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
                 )

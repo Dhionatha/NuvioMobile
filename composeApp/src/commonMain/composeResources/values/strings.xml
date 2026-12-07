@@ -1018,7 +1018,9 @@
     <string name="settings_meta_unwanted_keywords_remove">Remove %1$s</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist">Also check MDBList</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist_description">Manual checks also query IMDb keywords through MDBList. Automatic checks always use TMDB only.</string>
-    <string name="settings_meta_unwanted_keywords_auto_note">Automatic checks run when you open a title and use TMDB only. Use “Check keywords” on a detail page for a manual check.</string>
+    <string name="settings_meta_unwanted_keywords_auto_note">Automatic checks run when you open a title and use TMDB only. Use “Check keywords” in the content indicator picker for a manual check.</string>
+    <string name="settings_meta_unwanted_keywords_suggestions">Suggestions</string>
+    <string name="settings_meta_unwanted_keywords_searching">Searching TMDB…</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>
     <string name="settings_meta_episode_cards_description">Choose how episodes are rendered on the metadata screen.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -2136,6 +2138,7 @@
     <string name="parents_guide_indicator_unconfirmed_description">The guide has no data for this title, so nothing can be confirmed.</string>
     <string name="parents_guide_indicator_evaluate">Evaluate</string>
     <string name="parents_guide_indicator_picker_title">Content indicator</string>
+    <string name="parents_guide_indicator_check_keywords_description">Checks this title against the keywords you marked as unwanted.</string>
     <string name="parents_guide_indicator_clear">Clear indicator</string>
     <string name="person_role_creator">Creator</string>
     <string name="person_role_director">Director</string>

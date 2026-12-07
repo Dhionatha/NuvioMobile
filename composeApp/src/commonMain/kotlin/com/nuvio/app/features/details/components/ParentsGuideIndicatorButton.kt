@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +53,8 @@ internal fun ParentsGuideIndicatorButton(
     imdbId: String?,
     indicator: ParentsGuideCompatibility?,
     modifier: Modifier = Modifier,
+    onCheckKeywords: (() -> Unit)? = null,
+    checkInProgress: Boolean = false,
 ) {
     if (imdbId == null) return
     val normalizedImdbId = remember(imdbId) {
@@ -70,6 +74,8 @@ internal fun ParentsGuideIndicatorButton(
                 showIndicatorPicker = false
             },
             onDismiss = { showIndicatorPicker = false },
+            onCheckKeywords = onCheckKeywords,
+            checkInProgress = checkInProgress,
         )
     }
 
@@ -129,6 +135,8 @@ private fun ParentsGuideIndicatorPickerDialog(
     onSelect: (ParentsGuideCompatibility) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
+    onCheckKeywords: (() -> Unit)? = null,
+    checkInProgress: Boolean = false,
 ) {
     DialogSurface(
         onDismissRequest = onDismiss,
@@ -138,6 +146,8 @@ private fun ParentsGuideIndicatorPickerDialog(
             current = current,
             onSelect = onSelect,
             onClear = onClear,
+            onCheckKeywords = onCheckKeywords,
+            checkInProgress = checkInProgress,
         )
     }
 }
@@ -152,6 +162,8 @@ internal fun ParentsGuideIndicatorPicker(
     imdbId: String?,
     indicator: ParentsGuideCompatibility?,
     onDismiss: () -> Unit,
+    onCheckKeywords: (() -> Unit)? = null,
+    checkInProgress: Boolean = false,
 ) {
     if (imdbId == null) return
     val normalizedImdbId = remember(imdbId) {
@@ -168,17 +180,23 @@ internal fun ParentsGuideIndicatorPicker(
             onDismiss()
         },
         onDismiss = onDismiss,
+        onCheckKeywords = onCheckKeywords,
+        checkInProgress = checkInProgress,
     )
 }
 
 /**
  * Indicator rows shared by the dialog picker and the Android floating overlay panel, so both
- * surfaces offer exactly the same states, descriptions and clear action.
- */@Composable
+ * surfaces offer the same states and clear action. Hosts that can run a manual keyword check may
+ * pass [onCheckKeywords]; the overlay does not, so its panel stays unchanged.
+ */
+@Composable
 internal fun ParentsGuideIndicatorPickerContent(
     current: ParentsGuideCompatibility?,
     onSelect: (ParentsGuideCompatibility) -> Unit,
     onClear: () -> Unit,
+    onCheckKeywords: (() -> Unit)? = null,
+    checkInProgress: Boolean = false,
 ) {
     ParentsGuideCompatibility.entries.forEach { state ->
         DialogOption(
@@ -208,6 +226,38 @@ internal fun ParentsGuideIndicatorPickerContent(
                     tint = MaterialTheme.nuvio.colors.textMuted,
                     modifier = Modifier.size(20.dp),
                 )
+            },
+        )
+    }
+    if (onCheckKeywords != null) {
+        DialogOption(
+            text = stringResource(
+                if (checkInProgress) {
+                    Res.string.details_keyword_filter_checking
+                } else {
+                    Res.string.details_keyword_filter_check
+                },
+            ),
+            description = stringResource(Res.string.parents_guide_indicator_check_keywords_description),
+            selected = false,
+            enabled = !checkInProgress,
+            onClick = onCheckKeywords,
+            role = Role.Button,
+            leading = {
+                if (checkInProgress) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.nuvio.colors.textMuted,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.nuvio.colors.textMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             },
         )
     }

@@ -16,6 +16,12 @@ internal sealed interface EpisodeGuideResolution {
     data object Failed : EpisodeGuideResolution
 }
 
+/** One keyword returned by TMDB's keyword search, used by the settings autocomplete. */
+data class TmdbKeywordSuggestion(
+    val id: Int,
+    val name: String,
+)
+
 object TmdbService {
     private val log = Logger.withTag("TmdbService")
     private val json = Json { ignoreUnknownKeys = true }
@@ -81,6 +87,29 @@ object TmdbService {
             .orEmpty()
             .mapNotNull { keyword -> keyword.name?.trim() }
             .filter(String::isNotEmpty)
+    }
+
+    /**
+     * Searches TMDB's keyword catalog for [query], for the settings autocomplete.
+     *
+     * Returns an empty list when the query is too short, the API key is missing or the request
+     * fails, so the caller can keep accepting free-form keywords.
+     */
+    suspend fun searchKeywords(query: String): List<TmdbKeywordSuggestion> {
+        val trimmed = query.trim()
+        if (trimmed.length < MinKeywordSuggestionQueryLength) return emptyList()
+        val apiKey = TmdbSettingsRepository.effectiveApiKey().trim()
+        if (apiKey.isEmpty()) return emptyList()
+        val response = fetch<TmdbKeywordSearchResponse>(
+            endpoint = "search/keyword",
+            apiKey = apiKey,
+            query = mapOf("query" to trimmed),
+        ) ?: return emptyList()
+        return response.results.orEmpty().mapNotNull { result ->
+            val id = result.id ?: return@mapNotNull null
+            val name = result.name?.trim()?.takeIf(String::isNotEmpty) ?: return@mapNotNull null
+            TmdbKeywordSuggestion(id = id, name = name)
+        }
     }
 
     suspend fun tmdbToImdb(tmdbId: Int, mediaType: String): String? {
@@ -395,6 +424,7 @@ private fun LinkedHashMap<String, String?>.putBounded(key: String, value: String
 }
 
 private const val MaxCachedEntries = 256
+private const val MinKeywordSuggestionQueryLength = 2
 
 internal fun buildTmdbUrl(
     endpoint: String,
@@ -444,6 +474,17 @@ private data class TmdbEpisodeDetailsResponse(
 private data class TmdbKeywordsResponse(
     val keywords: List<TmdbKeyword>? = null,
     val results: List<TmdbKeyword>? = null,
+)
+
+@Serializable
+private data class TmdbKeywordSearchResponse(
+    val results: List<TmdbKeywordSearchResult>? = null,
+)
+
+@Serializable
+private data class TmdbKeywordSearchResult(
+    val id: Int? = null,
+    val name: String? = null,
 )
 
 @Serializable
