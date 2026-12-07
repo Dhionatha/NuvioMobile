@@ -39,6 +39,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "nuvio_collections",
         "nuvio_plugins",
         "nuvio_member_access",
+        "nuvio_unwanted_keywords",
     )
 
     private var appContext: Context? = null

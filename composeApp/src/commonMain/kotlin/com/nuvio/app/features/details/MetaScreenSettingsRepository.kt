@@ -59,6 +59,8 @@ data class MetaScreenSettingsUiState(
     val unwantedKeywordsEnabled: Boolean = false,
     val unwantedKeywords: List<String> = emptyList(),
     val unwantedKeywordsCheckMdbList: Boolean = false,
+    val unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement =
+        UnwantedKeywordsCheckPlacement.Default,
 )
 
 enum class MetaScreenBackgroundMode {
@@ -155,10 +157,22 @@ private data class StoredMetaScreenSettingsPayload(
     val keywordSources: List<String> = MetaKeywordSource.entries.map { it.id },
     @SerialName("unwanted_keywords_enabled")
     val unwantedKeywordsEnabled: Boolean = false,
+    /**
+     * Legacy location for the keyword list. New payloads keep the list in
+     * [UnwantedKeywordsStorage] (account-wide) and this field is only read to migrate an existing
+     * profile.
+     */
     @SerialName("unwanted_keywords")
     val unwantedKeywords: List<String> = emptyList(),
     @SerialName("unwanted_keywords_check_mdblist")
     val unwantedKeywordsCheckMdbList: Boolean = false,
+    @SerialName("unwanted_keywords_check_placement")
+    val unwantedKeywordsCheckPlacement: String = UnwantedKeywordsCheckPlacement.Default.storageId,
+)
+
+@Serializable
+private data class StoredUnwantedKeywordsPayload(
+    val keywords: List<String> = emptyList(),
 )
 
 private data class MetaScreenSectionDefinition(
@@ -257,6 +271,8 @@ object MetaScreenSettingsRepository {
     private var unwantedKeywordsEnabled: Boolean = false
     private var unwantedKeywords: List<String> = emptyList()
     private var unwantedKeywordsCheckMdbList: Boolean = false
+    private var unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement =
+        UnwantedKeywordsCheckPlacement.Default
     private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
 
     private fun resolveWatchProviderOrder(parsed: StoredMetaScreenSettingsPayload): List<WatchProviderOfferCategory> {
@@ -267,10 +283,39 @@ object MetaScreenSettingsRepository {
         return WatchProviderOfferCategory.normalize(listOf(legacy) + WatchProviderOfferCategory.defaultOrder)
     }
 
+    /**
+     * Reads the account-wide keyword list, migrating the legacy per-profile field on first load.
+     *
+     * The list moved out of the profile payload so every profile sees the same keywords. A stored
+     * payload wins even when its list is empty, which keeps an explicit "remove all" from being
+     * resurrected by a legacy payload that still carries the old keywords.
+     */
+    private fun resolveUnwantedKeywords(legacyKeywords: List<String>): List<String> {
+        loadPersistedUnwantedKeywords()?.let { return it }
+        val migrated = normalizeUnwantedKeywordList(legacyKeywords)
+        if (migrated.isNotEmpty()) saveUnwantedKeywords(migrated)
+        return migrated
+    }
+
+    private fun loadPersistedUnwantedKeywords(): List<String>? {
+        val payload = UnwantedKeywordsStorage.loadPayload() ?: return null
+        val parsed = runCatching {
+            json.decodeFromString<StoredUnwantedKeywordsPayload>(payload)
+        }.getOrNull() ?: return null
+        return normalizeUnwantedKeywordList(parsed.keywords)
+    }
+
+    private fun saveUnwantedKeywords(keywords: List<String>) {
+        UnwantedKeywordsStorage.savePayload(
+            json.encodeToString(StoredUnwantedKeywordsPayload(keywords = keywords)),
+        )
+    }
+
     fun ensureLoaded() {
         if (hasLoaded) return
         hasLoaded = true
 
+        var legacyUnwantedKeywords: List<String> = emptyList()
         val payload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim()
         if (payload.isNotEmpty()) {
             val parsed = runCatching {
@@ -291,8 +336,11 @@ object MetaScreenSettingsRepository {
                 watchProviderOrder = resolveWatchProviderOrder(parsed)
                 keywordSources = parsed.keywordSources.mapNotNull(MetaKeywordSource::parse).toSet()
                 unwantedKeywordsEnabled = parsed.unwantedKeywordsEnabled
-                unwantedKeywords = normalizeUnwantedKeywordList(parsed.unwantedKeywords)
+                legacyUnwantedKeywords = parsed.unwantedKeywords
                 unwantedKeywordsCheckMdbList = parsed.unwantedKeywordsCheckMdbList
+                unwantedKeywordsCheckPlacement =
+                    UnwantedKeywordsCheckPlacement.parse(parsed.unwantedKeywordsCheckPlacement)
+                        ?: UnwantedKeywordsCheckPlacement.Default
                 preferences = parsed.items.mapNotNull { item ->
                     val key = runCatching { MetaScreenSectionKey.valueOf(item.key) }.getOrNull() ?: return@mapNotNull null
                     key to item
@@ -300,6 +348,7 @@ object MetaScreenSettingsRepository {
             }
         }
 
+        unwantedKeywords = resolveUnwantedKeywords(legacyUnwantedKeywords)
         normalizePreferences()
         publish()
         persist()
@@ -324,6 +373,7 @@ object MetaScreenSettingsRepository {
         unwantedKeywordsEnabled = false
         unwantedKeywords = emptyList()
         unwantedKeywordsCheckMdbList = false
+        unwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default
         _uiState.value = MetaScreenSettingsUiState()
         ensureLoaded()
     }
@@ -430,15 +480,27 @@ object MetaScreenSettingsRepository {
             )
         }
         val payload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim()
-        if (payload.isEmpty()) return UnwantedKeywordsSettings.Default
-        val parsed = runCatching {
-            json.decodeFromString<StoredMetaScreenSettingsPayload>(payload)
-        }.getOrNull() ?: return UnwantedKeywordsSettings.Default
+        val parsed = if (payload.isEmpty()) {
+            null
+        } else {
+            runCatching {
+                json.decodeFromString<StoredMetaScreenSettingsPayload>(payload)
+            }.getOrNull()
+        }
         return UnwantedKeywordsSettings(
-            enabled = parsed.unwantedKeywordsEnabled,
-            keywords = normalizeUnwantedKeywordList(parsed.unwantedKeywords),
-            checkMdbList = parsed.unwantedKeywordsCheckMdbList,
+            enabled = parsed?.unwantedKeywordsEnabled ?: false,
+            keywords = loadPersistedUnwantedKeywords()
+                ?: normalizeUnwantedKeywordList(parsed?.unwantedKeywords.orEmpty()),
+            checkMdbList = parsed?.unwantedKeywordsCheckMdbList ?: false,
         )
+    }
+
+    fun setUnwantedKeywordsCheckPlacement(placement: UnwantedKeywordsCheckPlacement) {
+        ensureLoaded()
+        if (unwantedKeywordsCheckPlacement == placement) return
+        unwantedKeywordsCheckPlacement = placement
+        publish()
+        persist()
     }
 
     fun setUnwantedKeywordsCheckMdbList(enabled: Boolean) {
@@ -456,7 +518,7 @@ object MetaScreenSettingsRepository {
         if (updated == unwantedKeywords) return
         unwantedKeywords = updated
         publish()
-        persist()
+        saveUnwantedKeywords(updated)
         notifyUnwantedKeywordsChanged()
     }
 
@@ -470,7 +532,7 @@ object MetaScreenSettingsRepository {
         if (updated == unwantedKeywords) return
         unwantedKeywords = updated
         publish()
-        persist()
+        saveUnwantedKeywords(updated)
         notifyUnwantedKeywordsChanged()
     }
 
@@ -479,7 +541,7 @@ object MetaScreenSettingsRepository {
         if (unwantedKeywords.isEmpty()) return
         unwantedKeywords = emptyList()
         publish()
-        persist()
+        saveUnwantedKeywords(emptyList())
         notifyUnwantedKeywordsChanged()
     }
 
@@ -547,6 +609,7 @@ object MetaScreenSettingsRepository {
         unwantedKeywordsEnabled = false
         unwantedKeywords = emptyList()
         unwantedKeywordsCheckMdbList = false
+        unwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default
         _uiState.value = MetaScreenSettingsUiState()
     }
 
@@ -565,8 +628,9 @@ object MetaScreenSettingsRepository {
         watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder,
         keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet(),
         unwantedKeywordsEnabled: Boolean = false,
-        unwantedKeywords: List<String> = emptyList(),
         unwantedKeywordsCheckMdbList: Boolean = false,
+        unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement =
+            UnwantedKeywordsCheckPlacement.Default,
     ) {
         ensureLoaded()
         this.backgroundMode = backgroundMode ?: MetaScreenBackgroundMode.fromLegacyCinematic(cinematicBackground)
@@ -581,8 +645,8 @@ object MetaScreenSettingsRepository {
         this.watchProviderOrder = WatchProviderOfferCategory.normalize(watchProviderOrder)
         this.keywordSources = keywordSources
         this.unwantedKeywordsEnabled = unwantedKeywordsEnabled
-        this.unwantedKeywords = normalizeUnwantedKeywordList(unwantedKeywords)
         this.unwantedKeywordsCheckMdbList = unwantedKeywordsCheckMdbList
+        this.unwantedKeywordsCheckPlacement = unwantedKeywordsCheckPlacement
         preferences = items.associate { item ->
             item.key to StoredMetaScreenSectionPreference(
                 key = item.key.name,
@@ -633,8 +697,8 @@ object MetaScreenSettingsRepository {
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
         keywordSources = MetaKeywordSource.entries.toSet()
         unwantedKeywordsEnabled = false
-        unwantedKeywords = emptyList()
         unwantedKeywordsCheckMdbList = false
+        unwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default
         normalizePreferences()
         publish()
         persist()
@@ -744,6 +808,7 @@ object MetaScreenSettingsRepository {
             unwantedKeywordsEnabled = unwantedKeywordsEnabled,
             unwantedKeywords = unwantedKeywords,
             unwantedKeywordsCheckMdbList = unwantedKeywordsCheckMdbList,
+            unwantedKeywordsCheckPlacement = unwantedKeywordsCheckPlacement,
         )
     }
 
@@ -765,8 +830,9 @@ object MetaScreenSettingsRepository {
                     watchProviderOrder = watchProviderOrder.map { it.name },
                     keywordSources = keywordSources.map { it.id }.sorted(),
                     unwantedKeywordsEnabled = unwantedKeywordsEnabled,
-                    unwantedKeywords = unwantedKeywords,
                     unwantedKeywordsCheckMdbList = unwantedKeywordsCheckMdbList,
+                    unwantedKeywordsCheckPlacement =
+                        UnwantedKeywordsCheckPlacement.persist(unwantedKeywordsCheckPlacement),
                 ),
             ),
         )

@@ -64,6 +64,7 @@ import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
+import com.nuvio.app.features.details.UnwantedKeywordsCheckPlacement
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.imdbTitleId
 import nuvio.composeapp.generated.resources.Res
@@ -291,6 +292,7 @@ fun TabletDetailHero(
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
 ) {
@@ -363,6 +365,7 @@ fun TabletDetailHero(
                     parentsGuideClick = parentsGuideClick,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
+                    unwantedKeywordsCheckPlacement = unwantedKeywordsCheckPlacement,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
                 )
@@ -461,6 +464,7 @@ private fun TabletHeroMetaRow(
     parentsGuideClick: (() -> Unit)?,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
 ) {
@@ -506,6 +510,9 @@ private fun TabletHeroMetaRow(
             val titleImdbId = remember(meta) { meta.imdbTitleId() }
             val indicatorOnButton =
                 parentsGuideIndicatorPlacement == ParentsGuideIndicatorPlacement.ON_BUTTON
+            val keywordCheckFromPicker = onCheckKeywords.takeIf {
+                unwantedKeywordsCheckPlacement == UnwantedKeywordsCheckPlacement.INDICATOR_PICKER
+            }
             var showIndicatorPicker by remember(titleImdbId) { mutableStateOf(false) }
             ImdbParentsGuideBadge(
                 label = stringResource(Res.string.details_parents_guide_button),
@@ -518,11 +525,19 @@ private fun TabletHeroMetaRow(
                     null
                 },
             )
+            if (unwantedKeywordsCheckPlacement == UnwantedKeywordsCheckPlacement.BESIDE_GUIDE &&
+                onCheckKeywords != null
+            ) {
+                KeywordFilterCheckChip(
+                    inProgress = keywordCheckInProgress,
+                    onClick = onCheckKeywords,
+                )
+            }
             if (!indicatorOnButton) {
                 ParentsGuideIndicatorButton(
                     imdbId = titleImdbId,
                     indicator = parentsGuideIndicator,
-                    onCheckKeywords = onCheckKeywords,
+                    onCheckKeywords = keywordCheckFromPicker,
                     checkInProgress = keywordCheckInProgress,
                 )
             }
@@ -531,7 +546,7 @@ private fun TabletHeroMetaRow(
                     imdbId = titleImdbId,
                     indicator = parentsGuideIndicator,
                     onDismiss = { showIndicatorPicker = false },
-                    onCheckKeywords = onCheckKeywords,
+                    onCheckKeywords = keywordCheckFromPicker,
                     checkInProgress = keywordCheckInProgress,
                 )
             }

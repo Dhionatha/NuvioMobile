@@ -81,6 +81,7 @@ import com.nuvio.app.features.details.MetaScreenSettingsUiState
 import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideOverlay
+import com.nuvio.app.features.details.UnwantedKeywordsCheckPlacement
 import com.nuvio.app.features.details.WatchProviderOfferCategory
 import com.nuvio.app.features.details.filterKeywordSuggestions
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -131,6 +132,11 @@ import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_add_
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_auto_note
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_mdblist
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_mdblist_description
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_placement
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_placement_beside
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_placement_description
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_placement_footer
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_check_placement_indicator
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_description
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_empty
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list
@@ -528,6 +534,36 @@ private fun KeywordsSourcesSettings(
                         isTablet = isTablet,
                         onCheckedChange = MetaScreenSettingsRepository::setUnwantedKeywordsCheckMdbList,
                     )
+                    SettingsGroupDivider(isTablet = isTablet)
+                    SettingsChipRow(
+                        title = stringResource(
+                            Res.string.settings_meta_unwanted_keywords_check_placement,
+                        ),
+                        description = stringResource(
+                            Res.string.settings_meta_unwanted_keywords_check_placement_description,
+                        ),
+                        isTablet = isTablet,
+                        footer = stringResource(
+                            Res.string.settings_meta_unwanted_keywords_check_placement_footer,
+                        ),
+                    ) {
+                        UnwantedKeywordsCheckPlacement.entries.forEach { placement ->
+                            Chip(
+                                label = stringResource(
+                                    when (placement) {
+                                        UnwantedKeywordsCheckPlacement.INDICATOR_PICKER ->
+                                            Res.string.settings_meta_unwanted_keywords_check_placement_indicator
+                                        UnwantedKeywordsCheckPlacement.BESIDE_GUIDE ->
+                                            Res.string.settings_meta_unwanted_keywords_check_placement_beside
+                                    },
+                                ),
+                                selected = uiState.unwantedKeywordsCheckPlacement == placement,
+                                onClick = {
+                                    MetaScreenSettingsRepository.setUnwantedKeywordsCheckPlacement(placement)
+                                },
+                            )
+                        }
+                    }
                     Text(
                         text = stringResource(Res.string.settings_meta_unwanted_keywords_auto_note),
                         style = MaterialTheme.typography.bodySmall,

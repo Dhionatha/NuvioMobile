@@ -89,20 +89,29 @@ class UnwantedKeywordsTest {
     }
 
     @Test
-    fun keywordSuggestionsAreBoundedAndIgnoreBlankQueries() {
-        val results = listOf("one", "two", "three", "four", "five", "six", "seven")
+    fun keywordSuggestionsReturnEveryResultAndIgnoreBlankQueries() {
+        val results = (1..12).map { "keyword $it" }
 
         assertEquals(
-            listOf("one", "two", "three", "four", "five", "six"),
-            filterKeywordSuggestions(query = "o", results = results, existing = emptyList()),
+            results,
+            filterKeywordSuggestions(query = "keyword", results = results, existing = emptyList()),
         )
         assertEquals(
             emptyList(),
             filterKeywordSuggestions(query = "   ", results = results, existing = emptyList()),
         )
+    }
+
+    @Test
+    fun checkPlacementParsesAndPersistsItsStorageId() {
         assertEquals(
-            listOf("one"),
-            filterKeywordSuggestions(query = "o", results = results, existing = emptyList(), limit = 1),
+            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
+            UnwantedKeywordsCheckPlacement.parse(" beside_guide "),
+        )
+        assertNull(UnwantedKeywordsCheckPlacement.parse("future"))
+        assertEquals(
+            "indicator_picker",
+            UnwantedKeywordsCheckPlacement.persist(UnwantedKeywordsCheckPlacement.Default),
         )
     }
 }

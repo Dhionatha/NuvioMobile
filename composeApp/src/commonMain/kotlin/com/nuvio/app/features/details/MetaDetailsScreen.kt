@@ -1432,6 +1432,8 @@ fun MetaDetailsScreen(
                                                 onOpenExternalUrl = openExternalUrl,
                                                 parentsGuideIndicator = titleParentsGuideIndicator,
                                                 parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
+                                                unwantedKeywordsCheckPlacement =
+                                                    metaScreenSettingsUiState.unwantedKeywordsCheckPlacement,
                                                 keywordCheckInProgress = keywordCheckInProgress,
                                                 onCheckKeywords = if (keywordFilterCheckAvailable) onCheckKeywords else null,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
@@ -2725,6 +2727,7 @@ private fun ConfiguredMetaSections(
                     onOpenExternalUrl = onOpenExternalUrl,
                     parentsGuideIndicator = parentsGuideIndicator,
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
+                    unwantedKeywordsCheckPlacement = settings.unwantedKeywordsCheckPlacement,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
                 )
