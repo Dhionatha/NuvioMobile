@@ -76,4 +76,33 @@ class UnwantedKeywordsTest {
         assertTrue(settings.keywords.isEmpty())
         assertFalse(settings.checkMdbList)
     }
+
+    @Test
+    fun keywordSuggestionsSkipConfiguredKeywordsAndKeepProviderOrder() {
+        val suggestions = filterKeywordSuggestions(
+            query = "viol",
+            results = listOf("Graphic Violence", "violence", " graphic  violence ", "Gore", ""),
+            existing = listOf("violence!"),
+        )
+
+        assertEquals(listOf("Graphic Violence", "Gore"), suggestions)
+    }
+
+    @Test
+    fun keywordSuggestionsAreBoundedAndIgnoreBlankQueries() {
+        val results = listOf("one", "two", "three", "four", "five", "six", "seven")
+
+        assertEquals(
+            listOf("one", "two", "three", "four", "five", "six"),
+            filterKeywordSuggestions(query = "o", results = results, existing = emptyList()),
+        )
+        assertEquals(
+            emptyList(),
+            filterKeywordSuggestions(query = "   ", results = results, existing = emptyList()),
+        )
+        assertEquals(
+            listOf("one"),
+            filterKeywordSuggestions(query = "o", results = results, existing = emptyList(), limit = 1),
+        )
+    }
 }

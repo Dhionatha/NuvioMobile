@@ -5,6 +5,7 @@ import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.catalog.CatalogPage
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
+import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.buildTmdbUrl
 import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
@@ -139,21 +140,8 @@ object TmdbCollectionSourceResolver {
         )?.results.orEmpty()
     }
 
-    suspend fun searchKeywords(query: String): Map<Int, String> = withContext(Dispatchers.Default) {
-        val trimmed = query.trim()
-        if (trimmed.isBlank()) return@withContext emptyMap()
-        val apiKey = TmdbSettingsRepository.effectiveApiKey()
-        fetch<TmdbKeywordSearchResponse>(
-            endpoint = "search/keyword",
-            apiKey = apiKey,
-            query = mapOf("query" to trimmed),
-        )?.results.orEmpty()
-            .mapNotNull { result ->
-                val name = result.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                result.id to name
-            }
-            .toMap()
-    }
+    suspend fun searchKeywords(query: String): Map<Int, String> =
+        TmdbService.searchKeywords(query).associate { it.id to it.name }
 
     suspend fun genres(mediaType: TmdbCollectionMediaType): Map<Int, String> = withContext(Dispatchers.Default) {
         val settings = TmdbSettingsRepository.snapshot()
@@ -621,17 +609,6 @@ data class TmdbCollectionSearchResult(
 @Serializable
 private data class TmdbCollectionSearchResponse(
     val results: List<TmdbCollectionSearchResult>? = null,
-)
-
-@Serializable
-private data class TmdbKeywordSearchResponse(
-    val results: List<TmdbKeywordSearchResult>? = null,
-)
-
-@Serializable
-private data class TmdbKeywordSearchResult(
-    val id: Int,
-    val name: String? = null,
 )
 
 @Serializable
