@@ -13,6 +13,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "avatar_catalog_payload",
         "anonymous_user_id",
         "member_access_payload",
+        "unwanted_keywords_payload",
     )
     private val profilePinCachePrefixes = listOf("profile_pin_cache_")
     private val profileIndexedPrefixes = listOf(

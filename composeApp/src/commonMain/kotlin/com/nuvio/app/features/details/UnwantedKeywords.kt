@@ -35,7 +35,26 @@ data class UnwantedKeywordsSettings(
 private const val KeywordFingerprintSeparator = "\u001F"
 internal const val MaxUnwantedKeywords = 200
 internal const val MaxUnwantedKeywordLength = 80
-internal const val MaxKeywordSuggestions = 6
+
+/**
+ * Where the manual keyword check action is surfaced on the details screen.
+ *
+ * The two options are exclusive: choosing one removes the action from the other place.
+ */
+enum class UnwantedKeywordsCheckPlacement(val storageId: String) {
+    INDICATOR_PICKER("indicator_picker"),
+    BESIDE_GUIDE("beside_guide"),
+    ;
+
+    companion object {
+        val Default = INDICATOR_PICKER
+
+        fun parse(raw: String?): UnwantedKeywordsCheckPlacement? =
+            entries.firstOrNull { it.storageId == raw?.trim()?.lowercase() }
+
+        fun persist(placement: UnwantedKeywordsCheckPlacement): String = placement.storageId
+    }
+}
 
 /**
  * Normalizes a keyword (or a keyword from a provider) for whole-word matching.
@@ -118,17 +137,16 @@ internal fun findMatchingUnwantedKeyword(
 /**
  * Filters provider keyword suggestions for the settings autocomplete.
  *
- * Suggestions keep the provider's relevance order, are trimmed and whitespace-collapsed, skip
- * keywords the user already configured (compared by their normalized form) and are bounded, so
- * the list stays short and never repeats a chip that is already on screen.
+ * Suggestions keep the provider's relevance order, are trimmed and whitespace-collapsed and skip
+ * keywords the user already configured (compared by their normalized form). Every result from the
+ * provider's first page is returned so the user sees all the matches instead of an arbitrary cut.
  */
 internal fun filterKeywordSuggestions(
     query: String,
     results: List<String>,
     existing: List<String>,
-    limit: Int = MaxKeywordSuggestions,
 ): List<String> {
-    if (query.isBlank() || limit <= 0) return emptyList()
+    if (query.isBlank()) return emptyList()
     val seen = existing
         .map(::normalizeUnwantedKeyword)
         .filter(String::isNotEmpty)
@@ -142,7 +160,6 @@ internal fun filterKeywordSuggestions(
         if (normalized.isEmpty()) return@forEach
         if (!seen.add(normalized)) return@forEach
         suggestions += display
-        if (suggestions.size >= limit) return suggestions
     }
     return suggestions
 }

@@ -1018,7 +1018,12 @@
     <string name="settings_meta_unwanted_keywords_remove">Remove %1$s</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist">Also check MDBList</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist_description">Manual checks also query IMDb keywords through MDBList. Automatic checks always use TMDB only.</string>
-    <string name="settings_meta_unwanted_keywords_auto_note">Automatic checks run when you open a title and use TMDB only. Use “Check keywords” in the content indicator picker for a manual check.</string>
+    <string name="settings_meta_unwanted_keywords_check_placement">Manual check location</string>
+    <string name="settings_meta_unwanted_keywords_check_placement_description">Choose where the manual keyword check action appears on the details screen.</string>
+    <string name="settings_meta_unwanted_keywords_check_placement_indicator">Content indicator</string>
+    <string name="settings_meta_unwanted_keywords_check_placement_beside">Beside the Parents Guide</string>
+    <string name="settings_meta_unwanted_keywords_check_placement_footer">The action appears only in the selected place.</string>
+    <string name="settings_meta_unwanted_keywords_auto_note">Automatic checks run when you open a title and use TMDB only. The manual check appears in the location chosen above.</string>
     <string name="settings_meta_unwanted_keywords_suggestions">Suggestions</string>
     <string name="settings_meta_unwanted_keywords_searching">Searching TMDB…</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>

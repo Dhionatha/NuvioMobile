@@ -49,6 +49,7 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
+import com.nuvio.app.features.details.UnwantedKeywordsCheckPlacement
 import com.nuvio.app.features.details.formatRuntimeForDisplay
 import com.nuvio.app.features.details.formatMetaReleaseLineForDetails
 import com.nuvio.app.features.details.imdbParentsGuideUrl
@@ -91,6 +92,7 @@ fun DetailMetaInfo(
     onOpenExternalUrl: ((String) -> Unit)? = null,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
+    unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
 ) {
@@ -153,6 +155,9 @@ fun DetailMetaInfo(
                 parentsGuideClick?.let { click ->
                     val indicatorOnButton =
                         parentsGuideIndicatorPlacement == ParentsGuideIndicatorPlacement.ON_BUTTON
+                    val keywordCheckFromPicker = onCheckKeywords.takeIf {
+                        unwantedKeywordsCheckPlacement == UnwantedKeywordsCheckPlacement.INDICATOR_PICKER
+                    }
                     ImdbParentsGuideBadge(
                         label = stringResource(Res.string.details_parents_guide_button),
                         contentDescription = stringResource(Res.string.details_parents_guide),
@@ -164,11 +169,19 @@ fun DetailMetaInfo(
                             null
                         },
                     )
+                    if (unwantedKeywordsCheckPlacement == UnwantedKeywordsCheckPlacement.BESIDE_GUIDE &&
+                        onCheckKeywords != null
+                    ) {
+                        KeywordFilterCheckChip(
+                            inProgress = keywordCheckInProgress,
+                            onClick = onCheckKeywords,
+                        )
+                    }
                     if (!indicatorOnButton) {
                         ParentsGuideIndicatorButton(
                             imdbId = titleImdbId,
                             indicator = parentsGuideIndicator,
-                            onCheckKeywords = onCheckKeywords,
+                            onCheckKeywords = keywordCheckFromPicker,
                             checkInProgress = keywordCheckInProgress,
                         )
                     }
@@ -178,7 +191,9 @@ fun DetailMetaInfo(
                         imdbId = titleImdbId,
                         indicator = parentsGuideIndicator,
                         onDismiss = { showIndicatorPicker = false },
-                        onCheckKeywords = onCheckKeywords,
+                        onCheckKeywords = onCheckKeywords.takeIf {
+                            unwantedKeywordsCheckPlacement == UnwantedKeywordsCheckPlacement.INDICATOR_PICKER
+                        },
                         checkInProgress = keywordCheckInProgress,
                     )
                 }
