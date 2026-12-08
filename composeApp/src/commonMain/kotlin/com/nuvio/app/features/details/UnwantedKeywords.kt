@@ -32,6 +32,30 @@ data class UnwantedKeywordsSettings(
     }
 }
 
+/**
+ * Where the user's unwanted-keyword list is stored.
+ *
+ * The scope itself is device-wide, like the Parents Guide indicator scope, while the two keyword
+ * payloads are independent: switching scopes never copies or deletes the other list.
+ */
+enum class UnwantedKeywordsScope(val storageId: String) {
+    /** One shared list for every profile on the device. */
+    GLOBAL("global"),
+
+    /** Each profile keeps its own list. */
+    PROFILE("profile"),
+    ;
+
+    companion object {
+        val Default = PROFILE
+
+        fun fromStorageId(raw: String?): UnwantedKeywordsScope =
+            entries.firstOrNull { it.storageId == raw } ?: Default
+
+        fun persist(scope: UnwantedKeywordsScope): String = scope.storageId
+    }
+}
+
 private const val KeywordFingerprintSeparator = "\u001F"
 internal const val MaxUnwantedKeywords = 200
 internal const val MaxUnwantedKeywordLength = 80
