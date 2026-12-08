@@ -312,7 +312,62 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
-    fun confirmedNoMatchClearsOnlyTheKeywordDerivedFlag() {
+    fun keywordMatchIsPersistedInTheProfileIndicatorPayload() {
+        enableKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        assertEquals(
+            """{"tt1234567":"identified"}""",
+            ParentsGuideIndicatorStorage.loadProfilePayload(),
+        )
+        assertNull(ParentsGuideIndicatorStorage.loadGlobalPayload())
+    }
+
+    @Test
+    fun keywordMatchIsPersistedInTheGlobalIndicatorPayloadWhenThatScopeIsActive() {
+        ParentsGuideIndicatorRepository.setScope(ParentsGuideIndicatorScope.GLOBAL)
+        enableKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+        )
+
+        assertEquals(
+            """{"tt1234567":"identified"}""",
+            ParentsGuideIndicatorStorage.loadGlobalPayload(),
+        )
+        assertNull(ParentsGuideIndicatorStorage.loadProfilePayload())
+    }
+
+    @Test
+    fun manualKeywordMatchIsPersistedLikeAnAutomaticMatch() {
+        enableKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = true,
+            matchedKeyword = "violence",
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertEquals(
+            """{"tt1234567":"identified"}""",
+            ParentsGuideIndicatorStorage.loadProfilePayload(),
+        )
+    }
+
+    @Test
+    fun manualNoMatchDoesNotEraseASavedIndicator() {
         enableKeywordFilter()
         val settings = keywordSettings()
         ParentsGuideIndicatorRepository.recordKeywordCheck(
@@ -331,13 +386,16 @@ class ParentsGuideIndicatorRepositoryTest {
         )
 
         assertEquals(
-            mapOf("tt2222222" to ParentsGuideCompatibility.POSSIBLE),
+            mapOf(
+                "tt1111111" to ParentsGuideCompatibility.IDENTIFIED,
+                "tt2222222" to ParentsGuideCompatibility.POSSIBLE,
+            ),
             ParentsGuideIndicatorRepository.uiState.value.indicators,
         )
     }
 
     @Test
-    fun manualIndicatorWinsOverAKeywordFlag() {
+    fun manualIndicatorOverridesAKeywordMatch() {
         enableKeywordFilter()
         val settings = keywordSettings()
         ParentsGuideIndicatorRepository.recordKeywordCheck(
@@ -358,7 +416,7 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
-    fun disablingTheFilterDropsKeywordDerivedFlags() {
+    fun disablingTheFilterKeepsSavedIndicators() {
         enableKeywordFilter()
         ParentsGuideIndicatorRepository.recordKeywordCheck(
             imdbId = "tt1234567",
@@ -369,11 +427,18 @@ class ParentsGuideIndicatorRepositoryTest {
 
         MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(false)
 
-        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertEquals(
+            """{"tt1234567":"identified"}""",
+            ParentsGuideIndicatorStorage.loadProfilePayload(),
+        )
     }
 
     @Test
-    fun changingTheKeywordListDropsPreviousResultsAndAllowsACheckAgain() {
+    fun changingTheKeywordListKeepsTheSavedIndicator() {
         enableKeywordFilter(listOf("violence"))
         ParentsGuideIndicatorRepository.recordKeywordCheck(
             imdbId = "tt1234567",
@@ -384,8 +449,11 @@ class ParentsGuideIndicatorRepositoryTest {
 
         MetaScreenSettingsRepository.addUnwantedKeyword("nudity")
 
-        assertEquals(emptyMap(), ParentsGuideIndicatorRepository.uiState.value.indicators)
-        assertTrue(
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertFalse(
             ParentsGuideIndicatorRepository.shouldRunAutoKeywordCheck(
                 "tt1234567",
                 keywordSettings(),
