@@ -14,6 +14,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "anonymous_user_id",
         "member_access_payload",
         "unwanted_keywords_payload",
+        "unwanted_keywords_scope",
     )
     private val profilePinCachePrefixes = listOf("profile_pin_cache_")
     private val profileIndexedPrefixes = listOf(
@@ -70,6 +71,7 @@ internal actual object PlatformLocalAccountDataCleaner {
         "pending_watch_progress_source",
         "collection_mobile_settings_payload",
         "collections_payload",
+        "unwanted_keywords_profile_payload",
     )
 
     actual fun wipe() {

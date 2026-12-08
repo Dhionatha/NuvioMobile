@@ -2,9 +2,11 @@ package com.nuvio.app.features.details
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nuvio.app.core.storage.ProfileScopedKey
 
 internal actual object UnwantedKeywordsStorage {
     private const val preferencesName = "nuvio_unwanted_keywords"
+    private const val scopeKey = "unwanted_keywords_scope"
     private const val payloadKey = "unwanted_keywords_payload"
 
     private var preferences: SharedPreferences? = null
@@ -13,13 +15,33 @@ internal actual object UnwantedKeywordsStorage {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
     }
 
-    actual fun loadPayload(): String? =
+    actual fun loadScope(): String? =
+        preferences?.getString(scopeKey, null)
+
+    actual fun saveScope(scope: String) {
+        preferences
+            ?.edit()
+            ?.putString(scopeKey, scope)
+            ?.apply()
+    }
+
+    actual fun loadGlobalPayload(): String? =
         preferences?.getString(payloadKey, null)
 
-    actual fun savePayload(payload: String) {
+    actual fun saveGlobalPayload(payload: String) {
         preferences
             ?.edit()
             ?.putString(payloadKey, payload)
+            ?.apply()
+    }
+
+    actual fun loadProfilePayload(): String? =
+        preferences?.getString(ProfileScopedKey.of(payloadKey), null)
+
+    actual fun saveProfilePayload(payload: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(payloadKey), payload)
             ?.apply()
     }
 }

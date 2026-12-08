@@ -1003,6 +1003,9 @@
     <string name="settings_meta_unwanted_keywords_description">Marca o indicador de conteúdo quando um título corresponde a alguma das palavras-chave abaixo.</string>
     <string name="settings_meta_unwanted_keywords_list">Suas palavras-chave</string>
     <string name="settings_meta_unwanted_keywords_list_description">A correspondência ignora maiúsculas e pontuação e funciona por palavras inteiras, então “violence” também corresponde a “graphic violence”.</string>
+    <string name="settings_meta_unwanted_keywords_scope">Armazenamento das palavras-chave</string>
+    <string name="settings_meta_unwanted_keywords_scope_description">Escolha onde as palavras-chave indesejadas são salvas. Trocar mantém as duas listas; a ativação, a checagem MDBList e o local da verificação continuam por perfil.</string>
+    <string name="settings_meta_unwanted_keywords_scope_active">Salvas em: %1$s</string>
     <string name="settings_meta_unwanted_keywords_empty">Nenhuma palavra-chave ainda. Adicione uma abaixo.</string>
     <string name="settings_meta_unwanted_keywords_add">Adicionar palavra-chave</string>
     <string name="settings_meta_unwanted_keywords_add_hint">ex.: graphic violence</string>

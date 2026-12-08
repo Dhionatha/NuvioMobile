@@ -82,6 +82,7 @@ import com.nuvio.app.features.details.ParentsGuideIndicatorPlacement
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideOverlay
 import com.nuvio.app.features.details.UnwantedKeywordsCheckPlacement
+import com.nuvio.app.features.details.UnwantedKeywordsScope
 import com.nuvio.app.features.details.WatchProviderOfferCategory
 import com.nuvio.app.features.details.filterKeywordSuggestions
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -141,6 +142,9 @@ import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_desc
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_empty
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list_description
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_scope_active
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_global
+import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_profile
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_remove
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_searching
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_suggestions
@@ -518,6 +522,7 @@ private fun KeywordsSourcesSettings(
                     UnwantedKeywordsEditor(
                         isTablet = isTablet,
                         keywords = uiState.unwantedKeywords,
+                        scope = uiState.unwantedKeywordsScope,
                     )
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
@@ -584,6 +589,7 @@ private fun KeywordsSourcesSettings(
 private fun UnwantedKeywordsEditor(
     isTablet: Boolean,
     keywords: List<String>,
+    scope: UnwantedKeywordsScope,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -627,6 +633,21 @@ private fun UnwantedKeywordsEditor(
             Text(
                 text = stringResource(Res.string.settings_meta_unwanted_keywords_list_description),
                 style = MaterialTheme.typography.bodyMedium,
+                color = tokens.colors.textMuted,
+            )
+            Text(
+                text = stringResource(
+                    Res.string.settings_meta_unwanted_keywords_scope_active,
+                    stringResource(
+                        when (scope) {
+                            UnwantedKeywordsScope.PROFILE ->
+                                Res.string.settings_parents_guide_indicator_scope_profile
+                            UnwantedKeywordsScope.GLOBAL ->
+                                Res.string.settings_parents_guide_indicator_scope_global
+                        },
+                    ),
+                ),
+                style = MaterialTheme.typography.bodySmall,
                 color = tokens.colors.textMuted,
             )
         }

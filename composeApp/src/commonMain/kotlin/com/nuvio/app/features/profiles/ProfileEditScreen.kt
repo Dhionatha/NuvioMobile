@@ -51,8 +51,10 @@ import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.NuvioSurfaceCard
 import com.nuvio.app.core.ui.themePalette
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorRepository
 import com.nuvio.app.features.details.ParentsGuideIndicatorScope
+import com.nuvio.app.features.details.UnwantedKeywordsScope
 import com.nuvio.app.features.membership.CosmeticEntitlement
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.ProfileBackgroundRepository
@@ -517,6 +519,7 @@ private fun ProfileIdentityCard(
             )
 
             ProfileScopeRow()
+            KeywordScopeRow()
         }
     }
 }
@@ -615,6 +618,67 @@ internal fun ProfileScopeRow() {
                     ParentsGuideIndicatorScope.GLOBAL ->
                         Res.string.settings_parents_guide_indicator_scope_global
                 },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KeywordScopeRow() {
+    val metaSettings by remember {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(Res.string.settings_meta_unwanted_keywords_scope),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(Res.string.settings_meta_unwanted_keywords_scope_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UnwantedKeywordsScope.entries.forEach { scope ->
+                Chip(
+                    label = stringResource(
+                        when (scope) {
+                            UnwantedKeywordsScope.PROFILE ->
+                                Res.string.settings_parents_guide_indicator_scope_profile
+                            UnwantedKeywordsScope.GLOBAL ->
+                                Res.string.settings_parents_guide_indicator_scope_global
+                        },
+                    ),
+                    selected = metaSettings.unwantedKeywordsScope == scope,
+                    onClick = { MetaScreenSettingsRepository.setUnwantedKeywordsScope(scope) },
+                )
+            }
+        }
+        Text(
+            text = stringResource(
+                Res.string.settings_meta_unwanted_keywords_scope_active,
+                stringResource(
+                    when (metaSettings.unwantedKeywordsScope) {
+                        UnwantedKeywordsScope.PROFILE ->
+                            Res.string.settings_parents_guide_indicator_scope_profile
+                        UnwantedKeywordsScope.GLOBAL ->
+                            Res.string.settings_parents_guide_indicator_scope_global
+                    },
+                ),
             ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

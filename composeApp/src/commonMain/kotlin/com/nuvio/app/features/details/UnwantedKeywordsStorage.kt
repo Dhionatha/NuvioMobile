@@ -3,11 +3,17 @@ package com.nuvio.app.features.details
 /**
  * Persistence for the unwanted-keyword list.
  *
- * The list is account-wide and shared by every profile on the device, so this storage is
- * intentionally not profile-scoped. Per-profile switches (enabled, MDBList check and where the
- * manual check is surfaced) stay in the meta-screen settings payload.
+ * The scope is device-wide and decides which payload is active. The payloads exist in two
+ * independent flavors: a global one shared by every profile and a profile-scoped one suffixed
+ * with the active profile id.
  */
 internal expect object UnwantedKeywordsStorage {
-    fun loadPayload(): String?
-    fun savePayload(payload: String)
+    fun loadScope(): String?
+    fun saveScope(scope: String)
+
+    fun loadGlobalPayload(): String?
+    fun saveGlobalPayload(payload: String)
+
+    fun loadProfilePayload(): String?
+    fun saveProfilePayload(payload: String)
 }
