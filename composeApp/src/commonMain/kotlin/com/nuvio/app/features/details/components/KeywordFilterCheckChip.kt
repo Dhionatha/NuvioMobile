@@ -2,11 +2,13 @@ package com.nuvio.app.features.details.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,12 +53,19 @@ internal fun KeywordFilterCheckChip(
             .background(tokens.colors.textPrimary.copy(alpha = tokens.opacity.hover))
             .clickable(enabled = !inProgress, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = accessibleName }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(MetaBadgePadding),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        Icon(
+            imageVector = Icons.Rounded.Tag,
+            contentDescription = null,
+            tint = tokens.colors.textMuted,
+            modifier = Modifier.size(14.dp),
+        )
         if (inProgress) {
             CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
                 strokeWidth = 2.dp,
                 color = tokens.colors.textMuted,
             )
@@ -65,7 +74,7 @@ internal fun KeywordFilterCheckChip(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
                 tint = tokens.colors.textMuted,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
             )
         }
     }
