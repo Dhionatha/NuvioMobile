@@ -1011,6 +1011,9 @@
     <string name="settings_meta_unwanted_keywords_description">Flag the content indicator when a title matches any of the keywords below.</string>
     <string name="settings_meta_unwanted_keywords_list">Your keywords</string>
     <string name="settings_meta_unwanted_keywords_list_description">Matching ignores case and punctuation and works on whole words, so “violence” also matches “graphic violence”.</string>
+    <string name="settings_meta_unwanted_keywords_scope">Keyword list storage</string>
+    <string name="settings_meta_unwanted_keywords_scope_description">Choose where your unwanted keywords are saved. Switching keeps both lists; the toggle, MDBList check and check location remain per profile.</string>
+    <string name="settings_meta_unwanted_keywords_scope_active">Saved in: %1$s</string>
     <string name="settings_meta_unwanted_keywords_empty">No keywords yet. Add one below.</string>
     <string name="settings_meta_unwanted_keywords_add">Add keyword</string>
     <string name="settings_meta_unwanted_keywords_add_hint">e.g. graphic violence</string>

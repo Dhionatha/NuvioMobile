@@ -58,6 +58,7 @@ data class MetaScreenSettingsUiState(
     val keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet(),
     val unwantedKeywordsEnabled: Boolean = false,
     val unwantedKeywords: List<String> = emptyList(),
+    val unwantedKeywordsScope: UnwantedKeywordsScope = UnwantedKeywordsScope.Default,
     val unwantedKeywordsCheckMdbList: Boolean = false,
     val unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement =
         UnwantedKeywordsCheckPlacement.Default,
@@ -159,8 +160,7 @@ private data class StoredMetaScreenSettingsPayload(
     val unwantedKeywordsEnabled: Boolean = false,
     /**
      * Legacy location for the keyword list. New payloads keep the list in
-     * [UnwantedKeywordsStorage] (account-wide) and this field is only read to migrate an existing
-     * profile.
+     * [UnwantedKeywordsStorage] and this field is only read to migrate an existing profile.
      */
     @SerialName("unwanted_keywords")
     val unwantedKeywords: List<String> = emptyList(),
@@ -270,6 +270,7 @@ object MetaScreenSettingsRepository {
     private var keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet()
     private var unwantedKeywordsEnabled: Boolean = false
     private var unwantedKeywords: List<String> = emptyList()
+    private var unwantedKeywordsScope: UnwantedKeywordsScope = UnwantedKeywordsScope.Default
     private var unwantedKeywordsCheckMdbList: Boolean = false
     private var unwantedKeywordsCheckPlacement: UnwantedKeywordsCheckPlacement =
         UnwantedKeywordsCheckPlacement.Default
@@ -284,31 +285,66 @@ object MetaScreenSettingsRepository {
     }
 
     /**
-     * Reads the account-wide keyword list, migrating the legacy per-profile field on first load.
+     * Resolves the active keyword list for the current scope.
      *
-     * The list moved out of the profile payload so every profile sees the same keywords. A stored
-     * payload wins even when its list is empty, which keeps an explicit "remove all" from being
-     * resurrected by a legacy payload that still carries the old keywords.
+     * The scope is new: builds before it existed stored the list account-wide and have no scope
+     * key. On that first run the list defaults to [UnwantedKeywordsScope.PROFILE] and the existing
+     * account-wide list (or the legacy per-profile field) seeds the active profile, so upgrading
+     * users keep their keywords. The global payload is left untouched, so switching to GLOBAL later
+     * still shows the original list.
+     *
+     * A stored payload wins even when its list is empty, which keeps an explicit "remove all" from
+     * being resurrected by a legacy payload that still carries the old keywords.
      */
     private fun resolveUnwantedKeywords(legacyKeywords: List<String>): List<String> {
-        loadPersistedUnwantedKeywords()?.let { return it }
-        val migrated = normalizeUnwantedKeywordList(legacyKeywords)
-        if (migrated.isNotEmpty()) saveUnwantedKeywords(migrated)
-        return migrated
+        val storedScope = UnwantedKeywordsStorage.loadScope()
+        if (storedScope == null) {
+            unwantedKeywordsScope = UnwantedKeywordsScope.Default
+            val seeded = loadPersistedUnwantedKeywords(UnwantedKeywordsScope.PROFILE)
+                ?: loadPersistedUnwantedKeywords(UnwantedKeywordsScope.GLOBAL)
+                ?: normalizeUnwantedKeywordList(legacyKeywords)
+            val normalized = normalizeUnwantedKeywordList(seeded)
+            if (normalized.isNotEmpty()) {
+                saveUnwantedKeywords(normalized, UnwantedKeywordsScope.PROFILE)
+            }
+            UnwantedKeywordsStorage.saveScope(
+                UnwantedKeywordsScope.persist(unwantedKeywordsScope),
+            )
+            return normalized
+        }
+
+        unwantedKeywordsScope = UnwantedKeywordsScope.fromStorageId(storedScope)
+        loadPersistedUnwantedKeywords(unwantedKeywordsScope)?.let { return it }
+        if (unwantedKeywordsScope == UnwantedKeywordsScope.GLOBAL) {
+            val migrated = normalizeUnwantedKeywordList(legacyKeywords)
+            if (migrated.isNotEmpty()) {
+                saveUnwantedKeywords(migrated, UnwantedKeywordsScope.GLOBAL)
+            }
+            return migrated
+        }
+        return emptyList()
     }
 
-    private fun loadPersistedUnwantedKeywords(): List<String>? {
-        val payload = UnwantedKeywordsStorage.loadPayload() ?: return null
+    private fun loadPersistedUnwantedKeywords(scope: UnwantedKeywordsScope): List<String>? {
+        val payload = when (scope) {
+            UnwantedKeywordsScope.GLOBAL -> UnwantedKeywordsStorage.loadGlobalPayload()
+            UnwantedKeywordsScope.PROFILE -> UnwantedKeywordsStorage.loadProfilePayload()
+        } ?: return null
         val parsed = runCatching {
             json.decodeFromString<StoredUnwantedKeywordsPayload>(payload)
         }.getOrNull() ?: return null
         return normalizeUnwantedKeywordList(parsed.keywords)
     }
 
-    private fun saveUnwantedKeywords(keywords: List<String>) {
-        UnwantedKeywordsStorage.savePayload(
-            json.encodeToString(StoredUnwantedKeywordsPayload(keywords = keywords)),
-        )
+    private fun saveUnwantedKeywords(
+        keywords: List<String>,
+        scope: UnwantedKeywordsScope = unwantedKeywordsScope,
+    ) {
+        val payload = json.encodeToString(StoredUnwantedKeywordsPayload(keywords = keywords))
+        when (scope) {
+            UnwantedKeywordsScope.GLOBAL -> UnwantedKeywordsStorage.saveGlobalPayload(payload)
+            UnwantedKeywordsScope.PROFILE -> UnwantedKeywordsStorage.saveProfilePayload(payload)
+        }
     }
 
     fun ensureLoaded() {
@@ -372,6 +408,7 @@ object MetaScreenSettingsRepository {
         keywordSources = MetaKeywordSource.entries.toSet()
         unwantedKeywordsEnabled = false
         unwantedKeywords = emptyList()
+        unwantedKeywordsScope = UnwantedKeywordsScope.Default
         unwantedKeywordsCheckMdbList = false
         unwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default
         _uiState.value = MetaScreenSettingsUiState()
@@ -464,6 +501,22 @@ object MetaScreenSettingsRepository {
     }
 
     /**
+     * Changes where the keyword list is stored.
+     *
+     * The two payloads are independent, so the newly selected scope starts with whatever it
+     * already had: switching never copies or deletes the other list.
+     */
+    fun setUnwantedKeywordsScope(scope: UnwantedKeywordsScope) {
+        ensureLoaded()
+        if (unwantedKeywordsScope == scope) return
+        unwantedKeywordsScope = scope
+        UnwantedKeywordsStorage.saveScope(UnwantedKeywordsScope.persist(scope))
+        unwantedKeywords = loadPersistedUnwantedKeywords(scope).orEmpty()
+        publish()
+        notifyUnwantedKeywordsChanged()
+    }
+
+    /**
      * Snapshot of the unwanted-keyword settings that is safe to read before [ensureLoaded].
      *
      * [ensureLoaded] resolves Compose strings and is UI-only, but the Parents Guide repository
@@ -489,8 +542,7 @@ object MetaScreenSettingsRepository {
         }
         return UnwantedKeywordsSettings(
             enabled = parsed?.unwantedKeywordsEnabled ?: false,
-            keywords = loadPersistedUnwantedKeywords()
-                ?: normalizeUnwantedKeywordList(parsed?.unwantedKeywords.orEmpty()),
+            keywords = resolveUnwantedKeywords(parsed?.unwantedKeywords.orEmpty()),
             checkMdbList = parsed?.unwantedKeywordsCheckMdbList ?: false,
         )
     }
@@ -608,6 +660,7 @@ object MetaScreenSettingsRepository {
         keywordSources = MetaKeywordSource.entries.toSet()
         unwantedKeywordsEnabled = false
         unwantedKeywords = emptyList()
+        unwantedKeywordsScope = UnwantedKeywordsScope.Default
         unwantedKeywordsCheckMdbList = false
         unwantedKeywordsCheckPlacement = UnwantedKeywordsCheckPlacement.Default
         _uiState.value = MetaScreenSettingsUiState()
@@ -807,6 +860,7 @@ object MetaScreenSettingsRepository {
             keywordSources = keywordSources,
             unwantedKeywordsEnabled = unwantedKeywordsEnabled,
             unwantedKeywords = unwantedKeywords,
+            unwantedKeywordsScope = unwantedKeywordsScope,
             unwantedKeywordsCheckMdbList = unwantedKeywordsCheckMdbList,
             unwantedKeywordsCheckPlacement = unwantedKeywordsCheckPlacement,
         )

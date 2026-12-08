@@ -271,7 +271,10 @@ object ProfileSettingsSync {
                     MdbListSettingsStorage.exportToSyncPayload(),
                 ),
                 metaScreenSettingsPayload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim(),
-                unwantedKeywordsPayload = UnwantedKeywordsStorage.loadPayload().orEmpty().trim(),
+                unwantedKeywordsPayload = UnwantedKeywordsStorage
+                    .loadGlobalPayload().orEmpty().trim(),
+                unwantedKeywordsProfilePayload = UnwantedKeywordsStorage
+                    .loadProfilePayload().orEmpty().trim(),
                 collectionMobileSettingsPayload = CollectionMobileSettingsStorage.loadPayload().orEmpty().trim(),
                 continueWatchingSettingsPayload = ContinueWatchingPreferencesStorage.loadPayload().orEmpty().trim(),
                 traktSettingsPayload = TraktSettingsStorage.loadPayload().orEmpty().trim(),
@@ -361,11 +364,23 @@ object ProfileSettingsSync {
         MdbListSettingsRepository.onProfileChanged()
 
         MetaScreenSettingsStorage.savePayload(blob.features.metaScreenSettingsPayload)
-        // The keyword list is account-wide, but the sync blob is per profile. An old blob written
-        // before this field existed must not erase the list that is already on the device.
+        // The keyword payloads travel in a per-profile blob. An old blob written before a field
+        // existed must not erase the list that is already on the device.
         val remoteUnwantedKeywords = blob.features.unwantedKeywordsPayload.trim()
         if (remoteUnwantedKeywords.isNotEmpty()) {
-            UnwantedKeywordsStorage.savePayload(remoteUnwantedKeywords)
+            UnwantedKeywordsStorage.saveGlobalPayload(remoteUnwantedKeywords)
+        }
+        val remoteProfileUnwantedKeywords =
+            blob.features.unwantedKeywordsProfilePayload.trim()
+        if (remoteProfileUnwantedKeywords.isNotEmpty()) {
+            UnwantedKeywordsStorage.saveProfilePayload(remoteProfileUnwantedKeywords)
+        } else if (
+            remoteUnwantedKeywords.isNotEmpty() &&
+            UnwantedKeywordsStorage.loadProfilePayload() == null
+        ) {
+            // Blobs written before the profile payload existed only carry the old account-wide
+            // list. Seed the never-used profile payload so upgrading devices keep their keywords.
+            UnwantedKeywordsStorage.saveProfilePayload(remoteUnwantedKeywords)
         }
         MetaScreenSettingsRepository.onProfileChanged()
 
@@ -443,6 +458,7 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("mdblist_settings") val mdbListSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("meta_screen_settings_payload") val metaScreenSettingsPayload: String = "",
     @SerialName("unwanted_keywords_payload") val unwantedKeywordsPayload: String = "",
+    @SerialName("unwanted_keywords_profile_payload") val unwantedKeywordsProfilePayload: String = "",
     @SerialName("collection_mobile_settings_payload") val collectionMobileSettingsPayload: String = "",
     @SerialName("continue_watching_settings_payload") val continueWatchingSettingsPayload: String = "",
     @SerialName("trakt_settings_payload") val traktSettingsPayload: String = "",
