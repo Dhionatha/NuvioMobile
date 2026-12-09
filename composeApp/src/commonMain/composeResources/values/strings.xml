@@ -1657,6 +1657,7 @@
     <string name="details_keyword_filter_failed">Could not check keywords</string>
     <string name="details_keyword_filter_match">Keyword found: %1$s</string>
     <string name="details_keyword_filter_no_match">No unwanted keyword found</string>
+    <string name="details_keyword_filter_show_keywords">Show keywords</string>
     <string name="details_keywords">Keywords</string>
     <string name="details_keywords_show_less">Show less</string>
     <string name="details_keywords_show_more">Show more (%1$d)</string>
