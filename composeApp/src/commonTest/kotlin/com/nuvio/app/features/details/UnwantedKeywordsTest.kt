@@ -101,17 +101,4 @@ class UnwantedKeywordsTest {
             filterKeywordSuggestions(query = "   ", results = results, existing = emptyList()),
         )
     }
-
-    @Test
-    fun checkPlacementParsesAndPersistsItsStorageId() {
-        assertEquals(
-            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
-            UnwantedKeywordsCheckPlacement.parse(" beside_guide "),
-        )
-        assertNull(UnwantedKeywordsCheckPlacement.parse("future"))
-        assertEquals(
-            "indicator_picker",
-            UnwantedKeywordsCheckPlacement.persist(UnwantedKeywordsCheckPlacement.Default),
-        )
-    }
 }

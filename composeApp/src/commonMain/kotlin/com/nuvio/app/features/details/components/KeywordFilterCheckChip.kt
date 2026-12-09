@@ -38,23 +38,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
-import com.nuvio.app.features.details.MetaScreenSettingsRepository
-import com.nuvio.app.features.details.UnwantedKeywordsScope
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.details_keyword_filter_check
 import nuvio.composeapp.generated.resources.details_keyword_filter_checking
 import nuvio.composeapp.generated.resources.details_keyword_filter_show_keywords
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_empty
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_list
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_scope_active
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_global
-import nuvio.composeapp.generated.resources.settings_parents_guide_indicator_scope_profile
+import nuvio.composeapp.generated.resources.details_keywords
+import nuvio.composeapp.generated.resources.details_keywords_empty
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -62,19 +56,19 @@ import org.jetbrains.compose.resources.stringResource
  *
  * The automatic check runs silently in the background; this chip is the explicit path that also
  * consults MDBList when the user enabled it in settings. It sits next to the Parents Guide badge
- * when the user picks that placement, so it stays visually aligned with the guide action. Holding
- * the chip reveals the active keyword list, which makes it easy to review what is being checked
- * without leaving the details screen.
+ * so it stays visually aligned with the guide action. Holding the chip reveals the title's
+ * keywords, which makes it easy to review what the title is about without leaving the details
+ * screen.
  */
 @Composable
 internal fun KeywordFilterCheckChip(
+    keywords: List<String>,
     inProgress: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
     var showKeywords by remember { mutableStateOf(false) }
-    val settings by MetaScreenSettingsRepository.uiState.collectAsStateWithLifecycle()
     val accessibleName = stringResource(
         if (inProgress) {
             Res.string.details_keyword_filter_checking
@@ -124,8 +118,7 @@ internal fun KeywordFilterCheckChip(
 
     if (showKeywords) {
         KeywordFilterKeywordsSheet(
-            keywords = settings.unwantedKeywords,
-            scope = settings.unwantedKeywordsScope,
+            keywords = keywords,
             onDismiss = { showKeywords = false },
         )
     }
@@ -135,7 +128,6 @@ internal fun KeywordFilterCheckChip(
 @Composable
 private fun KeywordFilterKeywordsSheet(
     keywords: List<String>,
-    scope: UnwantedKeywordsScope,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -160,28 +152,13 @@ private fun KeywordFilterKeywordsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(Res.string.settings_meta_unwanted_keywords_list),
+                text = stringResource(Res.string.details_keywords),
                 style = MaterialTheme.typography.titleMedium,
                 color = tokens.colors.textPrimary,
             )
-            Text(
-                text = stringResource(
-                    Res.string.settings_meta_unwanted_keywords_scope_active,
-                    stringResource(
-                        when (scope) {
-                            UnwantedKeywordsScope.PROFILE ->
-                                Res.string.settings_parents_guide_indicator_scope_profile
-                            UnwantedKeywordsScope.GLOBAL ->
-                                Res.string.settings_parents_guide_indicator_scope_global
-                        },
-                    ),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.colors.textMuted,
-            )
             if (keywords.isEmpty()) {
                 Text(
-                    text = stringResource(Res.string.settings_meta_unwanted_keywords_empty),
+                    text = stringResource(Res.string.details_keywords_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = tokens.colors.textMuted,
                 )

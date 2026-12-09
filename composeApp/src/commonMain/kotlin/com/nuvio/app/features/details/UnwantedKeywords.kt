@@ -64,26 +64,6 @@ internal const val MaxUnwantedKeywords = 200
 internal const val MaxUnwantedKeywordLength = 80
 
 /**
- * Where the manual keyword check action is surfaced on the details screen.
- *
- * The two options are exclusive: choosing one removes the action from the other place.
- */
-enum class UnwantedKeywordsCheckPlacement(val storageId: String) {
-    INDICATOR_PICKER("indicator_picker"),
-    BESIDE_GUIDE("beside_guide"),
-    ;
-
-    companion object {
-        val Default = INDICATOR_PICKER
-
-        fun parse(raw: String?): UnwantedKeywordsCheckPlacement? =
-            entries.firstOrNull { it.storageId == raw?.trim()?.lowercase() }
-
-        fun persist(placement: UnwantedKeywordsCheckPlacement): String = placement.storageId
-    }
-}
-
-/**
  * Normalizes a keyword (or a keyword from a provider) for whole-word matching.
  *
  * Letters and digits are lowercased and kept; every other character becomes a word separator.

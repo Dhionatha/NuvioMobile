@@ -1010,12 +1010,7 @@
     <string name="settings_meta_unwanted_keywords_remove">Remover %1$s</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist">Verificar também no MDBList</string>
     <string name="settings_meta_unwanted_keywords_check_mdblist_description">As verificações manuais também consultam palavras-chave do IMDb através do MDBList. As automáticas usam apenas o TMDB.</string>
-    <string name="settings_meta_unwanted_keywords_check_placement">Local da verificação manual</string>
-    <string name="settings_meta_unwanted_keywords_check_placement_description">Escolhe onde a ação de verificação manual de palavras-chave aparece na tela de detalhes.</string>
-    <string name="settings_meta_unwanted_keywords_check_placement_indicator">Indicador de conteúdo</string>
-    <string name="settings_meta_unwanted_keywords_check_placement_beside">Ao lado do Guia Parental</string>
-    <string name="settings_meta_unwanted_keywords_check_placement_footer">A ação aparece apenas no local escolhido.</string>
-    <string name="settings_meta_unwanted_keywords_auto_note">As verificações automáticas executam-se ao abrir um título e usam apenas o TMDB. A verificação manual aparece no local escolhido acima.</string>
+    <string name="settings_meta_unwanted_keywords_auto_note">As verificações automáticas executam-se ao abrir um título e usam apenas o TMDB. A verificação manual aparece ao lado do Guia Parental.</string>
     <string name="settings_meta_unwanted_keywords_suggestions">Sugestões</string>
     <string name="settings_meta_unwanted_keywords_searching">A procurar no TMDB…</string>
     <string name="settings_meta_episode_cards">Cartões de episódios</string>
@@ -1632,6 +1627,7 @@
     <string name="details_keyword_filter_match">Palavra-chave encontrada: %1$s</string>
     <string name="details_keyword_filter_no_match">Nenhuma palavra-chave indesejada encontrada</string>
     <string name="details_keywords">Palavras-chave</string>
+    <string name="details_keywords_empty">Nenhuma palavra-chave disponível para este título.</string>
     <string name="details_keywords_show_less">Mostrar menos</string>
     <string name="details_keywords_show_more">Mostrar mais (%1$d)</string>
     <string name="details_more_like_this">Mais semelhante a isto</string>
