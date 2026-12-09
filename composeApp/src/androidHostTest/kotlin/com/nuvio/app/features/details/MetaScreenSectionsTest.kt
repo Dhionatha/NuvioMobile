@@ -204,7 +204,6 @@ class MetaScreenSectionsTest {
         assertTrue(state.unwantedKeywords.isEmpty())
         assertEquals(UnwantedKeywordsScope.PROFILE, state.unwantedKeywordsScope)
         assertFalse(state.unwantedKeywordsCheckMdbList)
-        assertEquals(UnwantedKeywordsCheckPlacement.Default, state.unwantedKeywordsCheckPlacement)
         assertEquals("profile", UnwantedKeywordsStorage.loadScope())
     }
 
@@ -213,9 +212,6 @@ class MetaScreenSectionsTest {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
         MetaScreenSettingsRepository.setUnwantedKeywordsCheckMdbList(true)
-        MetaScreenSettingsRepository.setUnwantedKeywordsCheckPlacement(
-            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
-        )
         MetaScreenSettingsRepository.addUnwantedKeyword("  Graphic   Violence ")
         MetaScreenSettingsRepository.addUnwantedKeyword("graphic violence")
         MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
@@ -225,7 +221,6 @@ class MetaScreenSectionsTest {
         val state = MetaScreenSettingsRepository.uiState.value
         assertTrue(state.unwantedKeywordsEnabled)
         assertTrue(state.unwantedKeywordsCheckMdbList)
-        assertEquals(UnwantedKeywordsCheckPlacement.BESIDE_GUIDE, state.unwantedKeywordsCheckPlacement)
         assertEquals(UnwantedKeywordsScope.PROFILE, state.unwantedKeywordsScope)
         assertEquals(listOf("Graphic Violence", "Nudity"), state.unwantedKeywords)
     }
@@ -366,9 +361,6 @@ class MetaScreenSectionsTest {
     fun resettingDefaultsKeepsTheKeywordListAndScope() {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
-        MetaScreenSettingsRepository.setUnwantedKeywordsCheckPlacement(
-            UnwantedKeywordsCheckPlacement.BESIDE_GUIDE,
-        )
         MetaScreenSettingsRepository.setUnwantedKeywordsScope(UnwantedKeywordsScope.GLOBAL)
         MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
 
@@ -376,7 +368,6 @@ class MetaScreenSectionsTest {
 
         val state = MetaScreenSettingsRepository.uiState.value
         assertFalse(state.unwantedKeywordsEnabled)
-        assertEquals(UnwantedKeywordsCheckPlacement.Default, state.unwantedKeywordsCheckPlacement)
         assertEquals(UnwantedKeywordsScope.GLOBAL, state.unwantedKeywordsScope)
         assertEquals(listOf("Nudity"), state.unwantedKeywords)
     }

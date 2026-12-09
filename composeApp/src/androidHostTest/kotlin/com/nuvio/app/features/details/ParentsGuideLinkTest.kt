@@ -211,6 +211,36 @@ class ParentsGuideLinkTest {
     }
 
     @Test
+    fun indicatorPickerNeverOffersTheManualKeywordCheck() {
+        compose.setContent {
+            NuvioTheme {
+                DetailMetaInfo(
+                    meta = MetaDetails(
+                        id = "tt1234567",
+                        type = "movie",
+                        name = "Movie",
+                        ageRating = "PG-13",
+                        keywords = listOf("Violence"),
+                    ),
+                    onOpenExternalUrl = { },
+                    parentsGuideIndicator = ParentsGuideCompatibility.IDENTIFIED,
+                    onCheckKeywords = { },
+                )
+            }
+        }
+
+        compose.onNodeWithContentDescription("Open IMDb Parents Guide, Inappropriate", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performTouchInput { longClick() }
+
+        compose.onNodeWithText("Content indicator", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Check keywords").assertDoesNotExist()
+        compose.onNodeWithText(
+            "Checks this title against the keywords you marked as unwanted.",
+        ).assertDoesNotExist()
+    }
+
+    @Test
     fun separateChipRendersWhenPlacementIsBeside() {
         compose.setContent {
             NuvioTheme {
