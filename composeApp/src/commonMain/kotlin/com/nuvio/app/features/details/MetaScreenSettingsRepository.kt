@@ -517,6 +517,21 @@ object MetaScreenSettingsRepository {
     }
 
     /**
+     * Applies the scope carried by an account settings blob.
+     *
+     * The scope is device-wide while the blob travels per profile. A blank field from an older
+     * blob, or a value written by a newer build, must leave the local choice untouched, so only a
+     * known value is applied. Returns whether the scope changed.
+     */
+    internal fun applySyncedUnwantedKeywordsScope(raw: String?): Boolean {
+        val syncedScope = UnwantedKeywordsScope.parse(raw) ?: return false
+        ensureLoaded()
+        if (unwantedKeywordsScope == syncedScope) return false
+        setUnwantedKeywordsScope(syncedScope)
+        return true
+    }
+
+    /**
      * Snapshot of the unwanted-keyword settings that is safe to read before [ensureLoaded].
      *
      * [ensureLoaded] resolves Compose strings and is UI-only, but the Parents Guide repository

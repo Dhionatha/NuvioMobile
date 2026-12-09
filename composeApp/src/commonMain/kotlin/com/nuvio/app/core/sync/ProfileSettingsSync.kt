@@ -272,6 +272,8 @@ object ProfileSettingsSync {
                     MdbListSettingsStorage.exportToSyncPayload(),
                 ),
                 metaScreenSettingsPayload = MetaScreenSettingsStorage.loadPayload().orEmpty().trim(),
+                unwantedKeywordsScope =
+                    MetaScreenSettingsRepository.uiState.value.unwantedKeywordsScope.storageId,
                 unwantedKeywordsPayload = UnwantedKeywordsStorage
                     .loadGlobalPayload().orEmpty().trim(),
                 unwantedKeywordsProfilePayload = UnwantedKeywordsStorage
@@ -383,6 +385,11 @@ object ProfileSettingsSync {
             // list. Seed the never-used profile payload so upgrading devices keep their keywords.
             UnwantedKeywordsStorage.saveProfilePayload(remoteUnwantedKeywords)
         }
+        // The scope chooses which local payload is active, so it must be applied before the
+        // repository reloads the settings. A blank scope from an older blob keeps the local one.
+        MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope(
+            blob.features.unwantedKeywordsScope,
+        )
         MetaScreenSettingsRepository.onProfileChanged()
 
         CollectionMobileSettingsStorage.savePayload(blob.features.collectionMobileSettingsPayload)
@@ -458,6 +465,7 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("tmdb_settings") val tmdbSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("mdblist_settings") val mdbListSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("meta_screen_settings_payload") val metaScreenSettingsPayload: String = "",
+    @SerialName("unwanted_keywords_scope") val unwantedKeywordsScope: String = "",
     @SerialName("unwanted_keywords_payload") val unwantedKeywordsPayload: String = "",
     @SerialName("unwanted_keywords_profile_payload") val unwantedKeywordsProfilePayload: String = "",
     @SerialName("collection_mobile_settings_payload") val collectionMobileSettingsPayload: String = "",
