@@ -320,6 +320,49 @@ class MetaScreenSectionsTest {
     }
 
     @Test
+    fun aSyncedKeywordScopeIsAppliedAndActivatesItsOwnList() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.addUnwantedKeyword("Nudity")
+        MetaScreenSettingsRepository.setUnwantedKeywordsScope(UnwantedKeywordsScope.GLOBAL)
+        MetaScreenSettingsRepository.addUnwantedKeyword("Violence")
+
+        assertTrue(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope("profile"))
+        assertEquals(
+            UnwantedKeywordsScope.PROFILE,
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordsScope,
+        )
+        assertEquals(
+            listOf("Nudity"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywords,
+        )
+        assertEquals("profile", UnwantedKeywordsStorage.loadScope())
+
+        assertTrue(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope("global"))
+        assertEquals(
+            listOf("Violence"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywords,
+        )
+        assertEquals("global", UnwantedKeywordsStorage.loadScope())
+    }
+
+    @Test
+    fun blankOrUnknownSyncedKeywordScopesKeepTheLocalChoice() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.setUnwantedKeywordsScope(UnwantedKeywordsScope.GLOBAL)
+
+        assertFalse(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope(null))
+        assertFalse(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope(""))
+        assertFalse(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope("   "))
+        assertFalse(MetaScreenSettingsRepository.applySyncedUnwantedKeywordsScope("from-a-newer-build"))
+
+        assertEquals(
+            UnwantedKeywordsScope.GLOBAL,
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordsScope,
+        )
+        assertEquals("global", UnwantedKeywordsStorage.loadScope())
+    }
+
+    @Test
     fun resettingDefaultsKeepsTheKeywordListAndScope() {
         MetaScreenSettingsRepository.ensureLoaded()
         MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)

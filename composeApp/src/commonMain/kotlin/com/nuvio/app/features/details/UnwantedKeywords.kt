@@ -49,8 +49,11 @@ enum class UnwantedKeywordsScope(val storageId: String) {
     companion object {
         val Default = PROFILE
 
-        fun fromStorageId(raw: String?): UnwantedKeywordsScope =
-            entries.firstOrNull { it.storageId == raw } ?: Default
+        /** Returns the matching scope, or `null` for a blank or unknown value. */
+        fun parse(raw: String?): UnwantedKeywordsScope? =
+            entries.firstOrNull { it.storageId == raw?.trim()?.lowercase() }
+
+        fun fromStorageId(raw: String?): UnwantedKeywordsScope = parse(raw) ?: Default
 
         fun persist(scope: UnwantedKeywordsScope): String = scope.storageId
     }
