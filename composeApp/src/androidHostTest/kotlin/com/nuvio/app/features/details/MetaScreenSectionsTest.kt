@@ -386,6 +386,191 @@ class MetaScreenSectionsTest {
         )
     }
 
+    @Test
+    fun categoriesRoundTripWithTheirKindAndKeywords() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val category = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        assertEquals("Violence", category.name)
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, category.kind)
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(
+                category.id,
+                "  Graphic   Violence ",
+            ),
+        )
+
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        val reloaded = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        assertEquals("Violence", reloaded.name)
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, reloaded.kind)
+        assertEquals(listOf("Graphic Violence"), reloaded.keywords)
+        assertTrue(UnwantedKeywordsStorage.loadProfilePayload().orEmpty().contains("\"possible\""))
+        assertTrue(UnwantedKeywordsStorage.loadProfilePayload().orEmpty().contains("Graphic Violence"))
+    }
+
+    @Test
+    fun legacyFlatKeywordsMigrateIntoTheDefaultInappropriateCategory() {
+        UnwantedKeywordsStorage.saveProfilePayload("""{"keywords":["Graphic Violence","Nudity"]}""")
+        UnwantedKeywordsStorage.saveScope("profile")
+
+        MetaScreenSettingsRepository.onProfileChanged()
+
+        val categories = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+        assertEquals(1, categories.size)
+        assertEquals(UnwantedKeywordCategory.DefaultId, categories.single().id)
+        assertEquals("", categories.single().name)
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, categories.single().kind)
+        assertEquals(listOf("Graphic Violence", "Nudity"), categories.single().keywords)
+        assertEquals(
+            listOf("Graphic Violence", "Nudity"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywords,
+        )
+    }
+
+    @Test
+    fun categoriesKeepTheLegacyFlatKeywordMirrorForOlderBuilds() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Language",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val category = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        MetaScreenSettingsRepository.addUnwantedKeywordToCategory(category.id, "gore")
+
+        val payload = UnwantedKeywordsStorage.loadProfilePayload().orEmpty()
+        assertTrue(payload.contains("\"keywords\":[\"gore\"]"))
+        assertTrue(payload.contains("\"categories\""))
+        assertTrue(payload.contains("\"kind\":\"possible\""))
+    }
+
+    @Test
+    fun categoriesRequireUniqueNamesAndGloballyUniqueKeywords() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        val violence = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "violence",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Language",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val language = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.name == "Language" }
+
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(violence.id, "violence"),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(language.id, "VIOLENCE"),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(language.id, "   "),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(language.id, "gore"),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable("violence"),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
+                "violence",
+                excludingId = violence.id,
+            ),
+        )
+    }
+
+    @Test
+    fun creatingACategoryWithAKeywordNormalizesItAndRejectsDuplicates() {
+        MetaScreenSettingsRepository.ensureLoaded()
+
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "Violence",
+                kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                keyword = "  Graphic   Violence ",
+            ),
+        )
+        val created = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        assertEquals("Violence", created.name)
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, created.kind)
+        assertEquals(listOf("Graphic Violence"), created.keywords)
+        assertEquals(
+            listOf("Graphic Violence"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywords,
+        )
+
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "Language",
+                kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                keyword = "graphic violence",
+            ),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "Language",
+                kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                keyword = "   ",
+            ),
+        )
+        assertEquals(1, MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.size)
+    }
+
+    @Test
+    fun renamingChangingTheKindAndDeletingCategoriesKeepsKeywordsConsistent() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        val category = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        MetaScreenSettingsRepository.addUnwantedKeywordToCategory(category.id, "gore")
+
+        assertTrue(
+            MetaScreenSettingsRepository.renameUnwantedKeywordCategory(category.id, "Blood"),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.setUnwantedKeywordCategoryKind(
+                category.id,
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+
+        val updated = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        assertEquals("Blood", updated.name)
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, updated.kind)
+        assertEquals(listOf("gore"), updated.keywords)
+
+        assertTrue(MetaScreenSettingsRepository.deleteUnwantedKeywordCategory(category.id))
+        assertTrue(
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.isEmpty(),
+        )
+        assertTrue(MetaScreenSettingsRepository.uiState.value.unwantedKeywords.isEmpty())
+    }
+
     private companion object {
         const val LegacyPayload = """
             {"items":[

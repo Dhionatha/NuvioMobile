@@ -367,6 +367,85 @@ class ParentsGuideIndicatorRepositoryTest {
     }
 
     @Test
+    fun possibleKeywordMatchWritesThePossibleIndicator() {
+        enablePossibleKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+            matchedKind = UnwantedKeywordCategoryKind.POSSIBLE,
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.POSSIBLE),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertEquals(
+            """{"tt1234567":"possible"}""",
+            ParentsGuideIndicatorStorage.loadProfilePayload(),
+        )
+    }
+
+    @Test
+    fun possibleKeywordMatchDoesNotDowngradeAnIdentifiedIndicator() {
+        enableKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+            matchedKind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+        )
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = true,
+            matchedKeyword = "violence",
+            matchedKind = UnwantedKeywordCategoryKind.POSSIBLE,
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+        assertEquals(
+            """{"tt1234567":"identified"}""",
+            ParentsGuideIndicatorStorage.loadProfilePayload(),
+        )
+    }
+
+    @Test
+    fun inappropriateKeywordMatchUpgradesAPossibleIndicator() {
+        enablePossibleKeywordFilter()
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = false,
+            matchedKeyword = "violence",
+            matchedKind = UnwantedKeywordCategoryKind.POSSIBLE,
+        )
+        val category = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        MetaScreenSettingsRepository.setUnwantedKeywordCategoryKind(
+            category.id,
+            UnwantedKeywordCategoryKind.INAPPROPRIATE,
+        )
+
+        ParentsGuideIndicatorRepository.recordKeywordCheck(
+            imdbId = "tt1234567",
+            settings = keywordSettings(),
+            manual = true,
+            matchedKeyword = "violence",
+            matchedKind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+        )
+
+        assertEquals(
+            mapOf("tt1234567" to ParentsGuideCompatibility.IDENTIFIED),
+            ParentsGuideIndicatorRepository.uiState.value.indicators,
+        )
+    }
+
+    @Test
     fun manualNoMatchDoesNotEraseASavedIndicator() {
         enableKeywordFilter()
         val settings = keywordSettings()
@@ -497,11 +576,23 @@ class ParentsGuideIndicatorRepositoryTest {
         keywords.forEach(MetaScreenSettingsRepository::addUnwantedKeyword)
     }
 
+    private fun enablePossibleKeywordFilter(keyword: String = "violence") {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.setUnwantedKeywordsEnabled(true)
+        MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+            name = "Possible",
+            kind = UnwantedKeywordCategoryKind.POSSIBLE,
+        )
+        val category = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.name == "Possible" }
+        MetaScreenSettingsRepository.addUnwantedKeywordToCategory(category.id, keyword)
+    }
+
     private fun keywordSettings(): UnwantedKeywordsSettings {
         val state = MetaScreenSettingsRepository.uiState.value
         return UnwantedKeywordsSettings(
             enabled = state.unwantedKeywordsEnabled,
-            keywords = state.unwantedKeywords,
+            categories = state.unwantedKeywordCategories,
             checkMdbList = state.unwantedKeywordsCheckMdbList,
         )
     }

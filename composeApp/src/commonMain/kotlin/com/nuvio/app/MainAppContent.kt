@@ -167,6 +167,7 @@ import com.nuvio.app.features.settings.MetaScreenSettingsScreen
 import com.nuvio.app.features.settings.PluginsSettingsScreen
 import com.nuvio.app.features.settings.SupportersContributorsSettingsScreen
 import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.settings.UnwantedKeywordCategoriesScreen
 import com.nuvio.app.features.streams.BingeGroupCacheRepository
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.streams.StreamLaunch
@@ -1795,7 +1796,17 @@ internal fun MainAppContent(
                 }
                 entry<MetaScreenSettingsRoute> { route ->
                     SettingsDestination(route, navController) { onBack ->
-                        MetaScreenSettingsScreen(onBack = onBack)
+                        MetaScreenSettingsScreen(
+                            onBack = onBack,
+                            onOpenKeywordCategories = {
+                                navController.navigate(UnwantedKeywordCategoriesRoute())
+                            },
+                        )
+                    }
+                }
+                entry<UnwantedKeywordCategoriesRoute> { route ->
+                    SettingsDestination(route, navController) { onBack ->
+                        UnwantedKeywordCategoriesScreen(onBack = onBack)
                     }
                 }
                 entry<ContinueWatchingSettingsRoute> { route ->

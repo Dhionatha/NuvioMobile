@@ -293,6 +293,8 @@ fun TabletDetailHero(
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
+    onLoadKeywords: (suspend () -> List<String>)? = null,
+    unwantedActions: UnwantedKeywordSheetActions? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val space = NuvioTokens.Space
@@ -365,6 +367,8 @@ fun TabletDetailHero(
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
+                    onLoadKeywords = onLoadKeywords,
+                    unwantedActions = unwantedActions,
                 )
                 AnimatedVisibility(
                     visible = isMdbListActive && meta.externalRatings.isNotEmpty(),
@@ -463,6 +467,8 @@ private fun TabletHeroMetaRow(
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
+    onLoadKeywords: (suspend () -> List<String>)? = null,
+    unwantedActions: UnwantedKeywordSheetActions? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val seasonCount = remember(meta.videos) {
@@ -523,6 +529,8 @@ private fun TabletHeroMetaRow(
                     keywords = meta.keywords,
                     inProgress = keywordCheckInProgress,
                     onClick = onCheckKeywords,
+                    onLoadKeywords = onLoadKeywords,
+                    unwantedActions = unwantedActions,
                 )
             }
             if (!indicatorOnButton) {

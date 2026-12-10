@@ -93,6 +93,8 @@ fun DetailMetaInfo(
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement = ParentsGuideIndicatorPlacement.ON_BUTTON,
     keywordCheckInProgress: Boolean = false,
     onCheckKeywords: (() -> Unit)? = null,
+    onLoadKeywords: (suspend () -> List<String>)? = null,
+    unwantedActions: UnwantedKeywordSheetActions? = null,
 ) {
     Column(
         modifier = modifier
@@ -169,6 +171,8 @@ fun DetailMetaInfo(
                             keywords = meta.keywords,
                             inProgress = keywordCheckInProgress,
                             onClick = onCheckKeywords,
+                            onLoadKeywords = onLoadKeywords,
+                            unwantedActions = unwantedActions,
                         )
                     }
                     if (!indicatorOnButton) {

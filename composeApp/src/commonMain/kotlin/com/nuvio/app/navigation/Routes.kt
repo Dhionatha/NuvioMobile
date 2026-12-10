@@ -77,6 +77,9 @@ data class HomescreenSettingsRoute(override val title: String = "") : SettingsDe
 data class MetaScreenSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable
+data class UnwantedKeywordCategoriesRoute(override val title: String = "") : SettingsDestinationRoute
+
+@Serializable
 data class ContinueWatchingSettingsRoute(override val title: String = "") : SettingsDestinationRoute
 
 @Serializable

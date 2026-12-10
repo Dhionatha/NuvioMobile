@@ -32,6 +32,7 @@ internal val navigationSavedStateConfiguration = SavedStateConfiguration {
             subclass(SettingsPageRoute::class, SettingsPageRoute.serializer())
             subclass(HomescreenSettingsRoute::class, HomescreenSettingsRoute.serializer())
             subclass(MetaScreenSettingsRoute::class, MetaScreenSettingsRoute.serializer())
+            subclass(UnwantedKeywordCategoriesRoute::class, UnwantedKeywordCategoriesRoute.serializer())
             subclass(ContinueWatchingSettingsRoute::class, ContinueWatchingSettingsRoute.serializer())
             subclass(DownloadsRoute::class, DownloadsRoute.serializer())
             subclass(PartyRoute::class, PartyRoute.serializer())
