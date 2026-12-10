@@ -2,6 +2,7 @@ package com.nuvio.app.features.settings
 
 import com.nuvio.app.core.build.AppFeaturePolicy
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
+import com.nuvio.app.core.ui.ResizeForKeyboard
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
@@ -28,6 +30,7 @@ import nuvio.composeapp.generated.resources.compose_settings_page_continue_watch
 import nuvio.composeapp.generated.resources.compose_settings_page_homescreen
 import nuvio.composeapp.generated.resources.compose_settings_page_meta_screen
 import nuvio.composeapp.generated.resources.compose_settings_page_plugins
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -86,6 +89,7 @@ fun HomescreenSettingsScreen(
 @Composable
 fun MetaScreenSettingsScreen(
     onBack: () -> Unit,
+    onOpenKeywordCategories: () -> Unit,
 ) {
     val metaScreenSettingsUiState by remember {
         MetaScreenSettingsRepository.ensureLoaded()
@@ -102,6 +106,35 @@ fun MetaScreenSettingsScreen(
             )
         }
         metaScreenSettingsContent(
+            isTablet = false,
+            uiState = metaScreenSettingsUiState,
+            onOpenKeywordCategories = onOpenKeywordCategories,
+        )
+    }
+}
+
+@Composable
+fun UnwantedKeywordCategoriesScreen(
+    onBack: () -> Unit,
+) {
+    ResizeForKeyboard()
+    val metaScreenSettingsUiState by remember {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+
+    NuvioScreen(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
+        stickyHeader {
+            NuvioScreenHeader(
+                title = stringResource(Res.string.settings_meta_unwanted_keyword_categories),
+                onBack = onBack,
+            )
+        }
+        unwantedKeywordCategoriesContent(
             isTablet = false,
             uiState = metaScreenSettingsUiState,
         )

@@ -4,16 +4,23 @@ import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.nuvio.app.core.ui.NuvioTheme
+import com.nuvio.app.core.ui.NuvioToastController
+import com.nuvio.app.features.details.UnwantedKeywordCategory
+import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
+import com.nuvio.app.features.details.normalizeUnwantedKeyword
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -26,8 +33,7 @@ class KeywordFilterCheckChipTest {
     fun longPressingTheChipShowsTheTitleKeywords() {
         showChip(keywords = listOf("Space Opera", "Time Travel"))
 
-        compose.onNodeWithContentDescription("Check keywords")
-            .performTouchInput { longClick() }
+        openKeywordsSheet()
 
         compose.onNodeWithText("Keywords").assertIsDisplayed()
         compose.onNodeWithText("Space Opera").assertIsDisplayed()
@@ -38,8 +44,7 @@ class KeywordFilterCheckChipTest {
     fun longPressingWithNoKeywordsShowsTheEmptyState() {
         showChip(keywords = emptyList())
 
-        compose.onNodeWithContentDescription("Check keywords")
-            .performTouchInput { longClick() }
+        openKeywordsSheet()
 
         compose.onNodeWithText("Keywords").assertIsDisplayed()
         compose.onNodeWithText("No keywords available for this title.").assertIsDisplayed()
@@ -55,9 +60,144 @@ class KeywordFilterCheckChipTest {
         assertTrue(clicked)
     }
 
+    @Test
+    fun longPressingLoadsKeywordsWhenNoneWereProvided() {
+        showChip(
+            keywords = emptyList(),
+            onLoadKeywords = { listOf("Loaded Keyword") },
+        )
+
+        openKeywordsSheet()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("Loaded Keyword").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Keywords").assertIsDisplayed()
+        compose.onNodeWithText("Loaded Keyword").assertIsDisplayed()
+    }
+
+    @Test
+    fun longPressingAKeywordOpensTheCategoryPicker() {
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+
+        compose.onNodeWithText("Add “Space Opera” to a category").assertIsDisplayed()
+        compose.onNodeWithText("Violence").assertIsDisplayed()
+        compose.onNodeWithText("New category").assertIsDisplayed()
+    }
+
+    @Test
+    fun pickingACategoryAddsTheKeywordAndReturnsToTheList() {
+        var added: Pair<String, String>? = null
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                onAddKeyword = { categoryId, keyword ->
+                    added = categoryId to keyword
+                    true
+                },
+            ),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+        compose.onNodeWithText("Violence").performClick()
+
+        assertEquals("violence-id" to "Space Opera", added)
+        compose.onNodeWithText("Keywords").assertIsDisplayed()
+    }
+
+    @Test
+    fun creatingACategoryFromThePickerCarriesTheKeyword() {
+        var created: Triple<String, UnwantedKeywordCategoryKind, String>? = null
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                onCreateCategoryWithKeyword = { name, kind, keyword ->
+                    created = Triple(name, kind, keyword)
+                    true
+                },
+            ),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+        compose.onNodeWithText("New category").performClick()
+        compose.onNodeWithText("Category name").performTextInput("Space")
+        compose.onNodeWithText("Save").performClick()
+
+        assertEquals(
+            Triple("Space", UnwantedKeywordCategoryKind.INAPPROPRIATE, "Space Opera"),
+            created,
+        )
+        compose.onNodeWithText("Keywords").assertIsDisplayed()
+    }
+
+    @Test
+    fun alreadyConfiguredKeywordsShowACheckAndDoNotOpenThePicker() {
+        NuvioToastController.dismiss()
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                configuredKeywords = setOf(normalizeUnwantedKeyword("Space Opera")),
+            ),
+        )
+
+        openKeywordsSheet()
+
+        compose.onNodeWithContentDescription("Already in your unwanted keywords")
+            .assertIsDisplayed()
+        addKeywordToCategory("Space Opera")
+
+        assertEquals(
+            "This keyword is already in one of your categories.",
+            NuvioToastController.currentToast.value?.message,
+        )
+        compose.onNodeWithText("Add “Space Opera” to a category").assertDoesNotExist()
+    }
+
+    private fun openKeywordsSheet() {
+        compose.onNodeWithContentDescription("Check keywords")
+            .performTouchInput { longClick() }
+    }
+
+    private fun addKeywordToCategory(keyword: String) {
+        compose.onNodeWithContentDescription("Add $keyword to a category")
+            .performTouchInput { longClick() }
+    }
+
+    private fun actions(
+        configuredKeywords: Set<String> = emptySet(),
+        onAddKeyword: (String, String) -> Boolean = { _, _ -> true },
+        onCreateCategoryWithKeyword: (
+            String,
+            UnwantedKeywordCategoryKind,
+            String,
+        ) -> Boolean = { _, _, _ -> true },
+    ): UnwantedKeywordSheetActions = UnwantedKeywordSheetActions(
+        categories = listOf(
+            UnwantedKeywordCategory(
+                id = "violence-id",
+                name = "Violence",
+                kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        ),
+        configuredKeywords = configuredKeywords,
+        isCategoryNameAvailable = { true },
+        onAddKeyword = onAddKeyword,
+        onCreateCategoryWithKeyword = onCreateCategoryWithKeyword,
+    )
+
     private fun showChip(
         keywords: List<String>,
         onClick: () -> Unit = {},
+        onLoadKeywords: (suspend () -> List<String>)? = null,
+        unwantedActions: UnwantedKeywordSheetActions? = null,
     ) {
         compose.setContent {
             NuvioTheme {
@@ -65,6 +205,8 @@ class KeywordFilterCheckChipTest {
                     keywords = keywords,
                     inProgress = false,
                     onClick = onClick,
+                    onLoadKeywords = onLoadKeywords,
+                    unwantedActions = unwantedActions,
                 )
             }
         }

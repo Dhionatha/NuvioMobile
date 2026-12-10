@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -57,10 +59,14 @@ data class MetaScreenSettingsUiState(
     val watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder,
     val keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet(),
     val unwantedKeywordsEnabled: Boolean = false,
-    val unwantedKeywords: List<String> = emptyList(),
+    val unwantedKeywordCategories: List<UnwantedKeywordCategory> = emptyList(),
     val unwantedKeywordsScope: UnwantedKeywordsScope = UnwantedKeywordsScope.Default,
     val unwantedKeywordsCheckMdbList: Boolean = false,
-)
+) {
+    /** Flattened keywords of every category, kept for callers that only need the spellings. */
+    val unwantedKeywords: List<String>
+        get() = unwantedKeywordCategories.flatMap { it.keywords }
+}
 
 enum class MetaScreenBackgroundMode {
     Normal,
@@ -167,8 +173,21 @@ private data class StoredMetaScreenSettingsPayload(
 )
 
 @Serializable
-private data class StoredUnwantedKeywordsPayload(
+private data class StoredUnwantedKeywordCategory(
+    val id: String = "",
+    val name: String = "",
+    val kind: String = "",
     val keywords: List<String> = emptyList(),
+)
+
+@Serializable
+private data class StoredUnwantedKeywordsPayload(
+    /**
+     * Flattened mirror of [categories]. Older builds only understand this field, so it keeps their
+     * keyword list working after an upgrade.
+     */
+    val keywords: List<String> = emptyList(),
+    val categories: List<StoredUnwantedKeywordCategory> = emptyList(),
 )
 
 private data class MetaScreenSectionDefinition(
@@ -265,7 +284,7 @@ object MetaScreenSettingsRepository {
     private var watchProviderOrder: List<WatchProviderOfferCategory> = WatchProviderOfferCategory.defaultOrder
     private var keywordSources: Set<MetaKeywordSource> = MetaKeywordSource.entries.toSet()
     private var unwantedKeywordsEnabled: Boolean = false
-    private var unwantedKeywords: List<String> = emptyList()
+    private var unwantedKeywordCategories: List<UnwantedKeywordCategory> = emptyList()
     private var unwantedKeywordsScope: UnwantedKeywordsScope = UnwantedKeywordsScope.Default
     private var unwantedKeywordsCheckMdbList: Boolean = false
     private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
@@ -279,7 +298,7 @@ object MetaScreenSettingsRepository {
     }
 
     /**
-     * Resolves the active keyword list for the current scope.
+     * Resolves the active keyword categories for the current scope.
      *
      * The scope is new: builds before it existed stored the list account-wide and have no scope
      * key. On that first run the list defaults to [UnwantedKeywordsScope.PROFILE] and the existing
@@ -287,19 +306,30 @@ object MetaScreenSettingsRepository {
      * users keep their keywords. The global payload is left untouched, so switching to GLOBAL later
      * still shows the original list.
      *
-     * A stored payload wins even when its list is empty, which keeps an explicit "remove all" from
-     * being resurrected by a legacy payload that still carries the old keywords.
+     * A stored payload wins even when its categories are empty, which keeps an explicit "remove
+     * all" from being resurrected by a legacy payload that still carries the old keywords.
      */
-    private fun resolveUnwantedKeywords(legacyKeywords: List<String>): List<String> {
+    private fun resolveUnwantedKeywordCategories(
+        legacyKeywords: List<String>,
+    ): List<UnwantedKeywordCategory> {
         val storedScope = UnwantedKeywordsStorage.loadScope()
         if (storedScope == null) {
             unwantedKeywordsScope = UnwantedKeywordsScope.Default
-            val seeded = loadPersistedUnwantedKeywords(UnwantedKeywordsScope.PROFILE)
-                ?: loadPersistedUnwantedKeywords(UnwantedKeywordsScope.GLOBAL)
-                ?: normalizeUnwantedKeywordList(legacyKeywords)
-            val normalized = normalizeUnwantedKeywordList(seeded)
-            if (normalized.isNotEmpty()) {
-                saveUnwantedKeywords(normalized, UnwantedKeywordsScope.PROFILE)
+            val seeded = run {
+                val persisted = loadPersistedUnwantedKeywordCategories(
+                    UnwantedKeywordsScope.PROFILE,
+                ) ?: loadPersistedUnwantedKeywordCategories(UnwantedKeywordsScope.GLOBAL)
+                when {
+                    persisted != null -> persisted
+                    // A fresh install has no categories; only a legacy flat list seeds one.
+                    legacyKeywords.isNotEmpty() ->
+                        listOf(UnwantedKeywordCategory.default(legacyKeywords))
+                    else -> emptyList()
+                }
+            }
+            val normalized = normalizeUnwantedKeywordCategories(seeded)
+            if (normalized.any { it.keywords.isNotEmpty() }) {
+                saveUnwantedKeywordCategories(normalized, UnwantedKeywordsScope.PROFILE)
             }
             UnwantedKeywordsStorage.saveScope(
                 UnwantedKeywordsScope.persist(unwantedKeywordsScope),
@@ -308,18 +338,23 @@ object MetaScreenSettingsRepository {
         }
 
         unwantedKeywordsScope = UnwantedKeywordsScope.fromStorageId(storedScope)
-        loadPersistedUnwantedKeywords(unwantedKeywordsScope)?.let { return it }
+        loadPersistedUnwantedKeywordCategories(unwantedKeywordsScope)?.let { return it }
         if (unwantedKeywordsScope == UnwantedKeywordsScope.GLOBAL) {
-            val migrated = normalizeUnwantedKeywordList(legacyKeywords)
-            if (migrated.isNotEmpty()) {
-                saveUnwantedKeywords(migrated, UnwantedKeywordsScope.GLOBAL)
+            if (legacyKeywords.isEmpty()) return emptyList()
+            val migrated = normalizeUnwantedKeywordCategories(
+                listOf(UnwantedKeywordCategory.default(legacyKeywords)),
+            )
+            if (migrated.any { it.keywords.isNotEmpty() }) {
+                saveUnwantedKeywordCategories(migrated, UnwantedKeywordsScope.GLOBAL)
             }
             return migrated
         }
         return emptyList()
     }
 
-    private fun loadPersistedUnwantedKeywords(scope: UnwantedKeywordsScope): List<String>? {
+    private fun loadPersistedUnwantedKeywordCategories(
+        scope: UnwantedKeywordsScope,
+    ): List<UnwantedKeywordCategory>? {
         val payload = when (scope) {
             UnwantedKeywordsScope.GLOBAL -> UnwantedKeywordsStorage.loadGlobalPayload()
             UnwantedKeywordsScope.PROFILE -> UnwantedKeywordsStorage.loadProfilePayload()
@@ -327,14 +362,70 @@ object MetaScreenSettingsRepository {
         val parsed = runCatching {
             json.decodeFromString<StoredUnwantedKeywordsPayload>(payload)
         }.getOrNull() ?: return null
-        return normalizeUnwantedKeywordList(parsed.keywords)
+        val storedCategories = parsed.categories.mapIndexed { index, stored ->
+            UnwantedKeywordCategory(
+                id = stored.id.trim().ifEmpty { "category-${index + 1}" },
+                name = normalizeUnwantedKeywordCategoryName(stored.name),
+                kind = UnwantedKeywordCategoryKind.fromStorageId(stored.kind),
+                keywords = normalizeUnwantedKeywordList(stored.keywords),
+            )
+        }
+        val categories = if (storedCategories.isEmpty()) {
+            if (parsed.keywords.isEmpty()) emptyList()
+            else listOf(UnwantedKeywordCategory.default(parsed.keywords))
+        } else {
+            mergeLegacyKeywordsIntoCategories(storedCategories, parsed.keywords)
+        }
+        return normalizeUnwantedKeywordCategories(categories)
     }
 
-    private fun saveUnwantedKeywords(
-        keywords: List<String>,
+    /**
+     * Adds mirror keywords that no stored category contains to the default category (or the first
+     * one), so a payload written by an older build never loses an entry during the upgrade.
+     */
+    private fun mergeLegacyKeywordsIntoCategories(
+        categories: List<UnwantedKeywordCategory>,
+        legacyKeywords: List<String>,
+    ): List<UnwantedKeywordCategory> {
+        val normalizedLegacy = normalizeUnwantedKeywordList(legacyKeywords)
+        if (normalizedLegacy.isEmpty()) return categories
+        val present = categories
+            .flatMap { it.normalizedKeywords }
+            .toSet()
+        val missing = normalizedLegacy.filter {
+            normalizeUnwantedKeyword(it) !in present
+        }
+        if (missing.isEmpty()) return categories
+        val targetIndex = categories.indexOfFirst { it.id == UnwantedKeywordCategory.DefaultId }
+            .takeIf { it >= 0 }
+            ?: 0
+        return categories.mapIndexed { index, category ->
+            if (index == targetIndex) {
+                category.copy(keywords = normalizeUnwantedKeywordList(category.keywords + missing))
+            } else {
+                category
+            }
+        }
+    }
+
+    private fun saveUnwantedKeywordCategories(
+        categories: List<UnwantedKeywordCategory>,
         scope: UnwantedKeywordsScope = unwantedKeywordsScope,
     ) {
-        val payload = json.encodeToString(StoredUnwantedKeywordsPayload(keywords = keywords))
+        val normalized = normalizeUnwantedKeywordCategories(categories)
+        val payload = json.encodeToString(
+            StoredUnwantedKeywordsPayload(
+                keywords = normalized.flatMap { it.keywords },
+                categories = normalized.map { category ->
+                    StoredUnwantedKeywordCategory(
+                        id = category.id,
+                        name = category.name,
+                        kind = category.kind.storageId,
+                        keywords = category.keywords,
+                    )
+                },
+            ),
+        )
         when (scope) {
             UnwantedKeywordsScope.GLOBAL -> UnwantedKeywordsStorage.saveGlobalPayload(payload)
             UnwantedKeywordsScope.PROFILE -> UnwantedKeywordsStorage.saveProfilePayload(payload)
@@ -375,7 +466,7 @@ object MetaScreenSettingsRepository {
             }
         }
 
-        unwantedKeywords = resolveUnwantedKeywords(legacyUnwantedKeywords)
+        unwantedKeywordCategories = resolveUnwantedKeywordCategories(legacyUnwantedKeywords)
         normalizePreferences()
         publish()
         persist()
@@ -398,7 +489,7 @@ object MetaScreenSettingsRepository {
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
         keywordSources = MetaKeywordSource.entries.toSet()
         unwantedKeywordsEnabled = false
-        unwantedKeywords = emptyList()
+        unwantedKeywordCategories = emptyList()
         unwantedKeywordsScope = UnwantedKeywordsScope.Default
         unwantedKeywordsCheckMdbList = false
         _uiState.value = MetaScreenSettingsUiState()
@@ -501,7 +592,7 @@ object MetaScreenSettingsRepository {
         if (unwantedKeywordsScope == scope) return
         unwantedKeywordsScope = scope
         UnwantedKeywordsStorage.saveScope(UnwantedKeywordsScope.persist(scope))
-        unwantedKeywords = loadPersistedUnwantedKeywords(scope).orEmpty()
+        unwantedKeywordCategories = loadPersistedUnwantedKeywordCategories(scope).orEmpty()
         publish()
         notifyUnwantedKeywordsChanged()
     }
@@ -533,7 +624,7 @@ object MetaScreenSettingsRepository {
         if (hasLoaded) {
             return UnwantedKeywordsSettings(
                 enabled = unwantedKeywordsEnabled,
-                keywords = unwantedKeywords,
+                categories = unwantedKeywordCategories,
                 checkMdbList = unwantedKeywordsCheckMdbList,
             )
         }
@@ -547,7 +638,7 @@ object MetaScreenSettingsRepository {
         }
         return UnwantedKeywordsSettings(
             enabled = parsed?.unwantedKeywordsEnabled ?: false,
-            keywords = resolveUnwantedKeywords(parsed?.unwantedKeywords.orEmpty()),
+            categories = resolveUnwantedKeywordCategories(parsed?.unwantedKeywords.orEmpty()),
             checkMdbList = parsed?.unwantedKeywordsCheckMdbList ?: false,
         )
     }
@@ -561,36 +652,166 @@ object MetaScreenSettingsRepository {
         notifyUnwantedKeywordsChanged()
     }
 
-    fun addUnwantedKeyword(keyword: String) {
+    /** Whether another category can be created under [MaxUnwantedKeywordCategories]. */
+    fun canAddUnwantedKeywordCategory(): Boolean {
         ensureLoaded()
-        val updated = normalizeUnwantedKeywordList(unwantedKeywords + keyword)
-        if (updated == unwantedKeywords) return
-        unwantedKeywords = updated
-        publish()
-        saveUnwantedKeywords(updated)
-        notifyUnwantedKeywordsChanged()
+        return unwantedKeywordCategories.size < MaxUnwantedKeywordCategories
     }
 
+    /** Whether [name] is non-blank and unused by another category. */
+    fun isUnwantedKeywordCategoryNameAvailable(
+        name: String,
+        excludingId: String? = null,
+    ): Boolean {
+        ensureLoaded()
+        val normalized = normalizeUnwantedKeywordCategoryName(name).lowercase()
+        if (normalized.isEmpty()) return false
+        return unwantedKeywordCategories.none { category ->
+            category.id != excludingId &&
+                normalizeUnwantedKeywordCategoryName(category.name).lowercase() == normalized
+        }
+    }
+
+    /** Whether [keyword] is non-blank, under the global cap and not used by any category. */
+    fun canAddUnwantedKeyword(keyword: String): Boolean {
+        ensureLoaded()
+        if (unwantedKeywordCategories.sumOf { it.keywords.size } >= MaxUnwantedKeywords) return false
+        val normalized = normalizeUnwantedKeyword(keyword)
+        if (normalized.isEmpty()) return false
+        return unwantedKeywordCategories.none { category ->
+            normalized in category.normalizedKeywords
+        }
+    }
+
+    @OptIn(ExperimentalUuidApi::class)
+    fun addUnwantedKeywordCategory(
+        name: String,
+        kind: UnwantedKeywordCategoryKind,
+        keyword: String? = null,
+    ): Boolean {
+        ensureLoaded()
+        if (!canAddUnwantedKeywordCategory()) return false
+        if (!isUnwantedKeywordCategoryNameAvailable(name)) return false
+        val displayKeyword = keyword?.let { raw ->
+            normalizeUnwantedKeywordList(listOf(raw)).firstOrNull()
+        }
+        if (keyword != null && displayKeyword == null) return false
+        if (displayKeyword != null && !canAddUnwantedKeyword(displayKeyword)) return false
+        val category = UnwantedKeywordCategory(
+            id = Uuid.random().toString(),
+            name = normalizeUnwantedKeywordCategoryName(name),
+            kind = kind,
+            keywords = listOfNotNull(displayKeyword),
+        )
+        commitUnwantedKeywordCategories(unwantedKeywordCategories + category)
+        return true
+    }
+
+    fun renameUnwantedKeywordCategory(categoryId: String, name: String): Boolean {
+        ensureLoaded()
+        if (!isUnwantedKeywordCategoryNameAvailable(name, excludingId = categoryId)) return false
+        return updateUnwantedKeywordCategory(categoryId) { category ->
+            category.copy(name = normalizeUnwantedKeywordCategoryName(name))
+        }
+    }
+
+    fun setUnwantedKeywordCategoryKind(
+        categoryId: String,
+        kind: UnwantedKeywordCategoryKind,
+    ): Boolean {
+        ensureLoaded()
+        return updateUnwantedKeywordCategory(categoryId) { category ->
+            category.copy(kind = kind)
+        }
+    }
+
+    fun deleteUnwantedKeywordCategory(categoryId: String): Boolean {
+        ensureLoaded()
+        if (unwantedKeywordCategories.none { it.id == categoryId }) return false
+        commitUnwantedKeywordCategories(
+            unwantedKeywordCategories.filterNot { it.id == categoryId },
+        )
+        return true
+    }
+
+    fun addUnwantedKeywordToCategory(categoryId: String, keyword: String): Boolean {
+        ensureLoaded()
+        if (!canAddUnwantedKeyword(keyword)) return false
+        val display = normalizeUnwantedKeywordList(listOf(keyword)).firstOrNull() ?: return false
+        return updateUnwantedKeywordCategory(categoryId) { category ->
+            category.copy(keywords = category.keywords + display)
+        }
+    }
+
+    fun removeUnwantedKeywordFromCategory(categoryId: String, keyword: String): Boolean {
+        ensureLoaded()
+        val normalized = normalizeUnwantedKeyword(keyword)
+        if (normalized.isEmpty()) return false
+        return updateUnwantedKeywordCategory(categoryId) { category ->
+            category.copy(
+                keywords = category.keywords.filterNot {
+                    normalizeUnwantedKeyword(it) == normalized
+                },
+            )
+        }
+    }
+
+    /** Adds [keyword] to the default category, creating it when no category exists. */
+    fun addUnwantedKeyword(keyword: String) {
+        ensureLoaded()
+        val target = unwantedKeywordCategories.firstOrNull {
+            it.id == UnwantedKeywordCategory.DefaultId
+        } ?: unwantedKeywordCategories.firstOrNull()
+        if (target == null) {
+            val display = normalizeUnwantedKeywordList(listOf(keyword)).firstOrNull() ?: return
+            commitUnwantedKeywordCategories(listOf(UnwantedKeywordCategory.default(listOf(display))))
+            return
+        }
+        addUnwantedKeywordToCategory(target.id, keyword)
+    }
+
+    /** Removes [keyword] from every category; normalized duplicates are rejected elsewhere. */
     fun removeUnwantedKeyword(keyword: String) {
         ensureLoaded()
         val normalized = normalizeUnwantedKeyword(keyword)
         if (normalized.isEmpty()) return
-        val updated = unwantedKeywords.filterNot {
-            normalizeUnwantedKeyword(it) == normalized
+        val updated = unwantedKeywordCategories.map { category ->
+            category.copy(
+                keywords = category.keywords.filterNot {
+                    normalizeUnwantedKeyword(it) == normalized
+                },
+            )
         }
-        if (updated == unwantedKeywords) return
-        unwantedKeywords = updated
-        publish()
-        saveUnwantedKeywords(updated)
-        notifyUnwantedKeywordsChanged()
+        commitUnwantedKeywordCategories(updated)
     }
 
+    /** Removes every keyword but keeps the user's categories. */
     fun clearUnwantedKeywords() {
         ensureLoaded()
-        if (unwantedKeywords.isEmpty()) return
-        unwantedKeywords = emptyList()
+        if (unwantedKeywordCategories.all { it.keywords.isEmpty() }) return
+        commitUnwantedKeywordCategories(
+            unwantedKeywordCategories.map { it.copy(keywords = emptyList()) },
+        )
+    }
+
+    private fun updateUnwantedKeywordCategory(
+        categoryId: String,
+        transform: (UnwantedKeywordCategory) -> UnwantedKeywordCategory,
+    ): Boolean {
+        val updated = unwantedKeywordCategories.map { category ->
+            if (category.id == categoryId) transform(category) else category
+        }
+        val previous = unwantedKeywordCategories
+        commitUnwantedKeywordCategories(updated)
+        return unwantedKeywordCategories != previous
+    }
+
+    private fun commitUnwantedKeywordCategories(categories: List<UnwantedKeywordCategory>) {
+        val normalized = normalizeUnwantedKeywordCategories(categories)
+        if (normalized == unwantedKeywordCategories) return
+        unwantedKeywordCategories = normalized
         publish()
-        saveUnwantedKeywords(emptyList())
+        saveUnwantedKeywordCategories(normalized)
         notifyUnwantedKeywordsChanged()
     }
 
@@ -656,7 +877,7 @@ object MetaScreenSettingsRepository {
         watchProviderOrder = WatchProviderOfferCategory.defaultOrder
         keywordSources = MetaKeywordSource.entries.toSet()
         unwantedKeywordsEnabled = false
-        unwantedKeywords = emptyList()
+        unwantedKeywordCategories = emptyList()
         unwantedKeywordsScope = UnwantedKeywordsScope.Default
         unwantedKeywordsCheckMdbList = false
         _uiState.value = MetaScreenSettingsUiState()
@@ -851,7 +1072,7 @@ object MetaScreenSettingsRepository {
             watchProviderOrder = watchProviderOrder,
             keywordSources = keywordSources,
             unwantedKeywordsEnabled = unwantedKeywordsEnabled,
-            unwantedKeywords = unwantedKeywords,
+            unwantedKeywordCategories = unwantedKeywordCategories,
             unwantedKeywordsScope = unwantedKeywordsScope,
             unwantedKeywordsCheckMdbList = unwantedKeywordsCheckMdbList,
         )
