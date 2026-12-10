@@ -294,16 +294,19 @@ object ParentsGuideIndicatorRepository {
     /**
      * Stores the outcome of a keyword check for one title.
      *
-     * A match writes [ParentsGuideCompatibility.IDENTIFIED] to the active indicator map, so the
-     * result is persisted and synced like a manual choice. A confirmed no-match only records that
-     * the title was checked: an indicator already saved is never erased behind the user's back.
-     * Results computed for settings that changed while the request was in flight are dropped.
+     * A match writes the indicator chosen by the category that matched: [ParentsGuideCompatibility.IDENTIFIED]
+     * for an inappropriate category or [ParentsGuideCompatibility.POSSIBLE] for a possible-alert
+     * one. An existing [ParentsGuideCompatibility.IDENTIFIED] is never downgraded to
+     * [ParentsGuideCompatibility.POSSIBLE]. A confirmed no-match only records that the title was
+     * checked: an indicator already saved is never erased behind the user's back. Results computed
+     * for settings that changed while the request was in flight are dropped.
      */
     fun recordKeywordCheck(
         imdbId: String,
         settings: UnwantedKeywordsSettings,
         manual: Boolean,
         matchedKeyword: String?,
+        matchedKind: UnwantedKeywordCategoryKind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
     ) {
         ensureLoaded()
         val normalizedId = imdbId.trim()
@@ -314,7 +317,13 @@ object ParentsGuideIndicatorRepository {
         if (!manual && keywordDismissed[normalizedId] == settings.fingerprint) return
 
         if (matchedKeyword != null) {
-            storeActiveIndicator(normalizedId, ParentsGuideCompatibility.IDENTIFIED)
+            val current = activeIndicators()[normalizedId]
+            val next = if (current == ParentsGuideCompatibility.IDENTIFIED) {
+                current
+            } else {
+                matchedKind.indicator
+            }
+            storeActiveIndicator(normalizedId, next)
         }
         val fingerprint = settings.fingerprint
         if (manual) {

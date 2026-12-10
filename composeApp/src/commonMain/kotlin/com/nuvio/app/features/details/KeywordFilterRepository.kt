@@ -7,8 +7,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 internal sealed interface KeywordCheckResult {
-    /** At least one configured keyword matched; [keyword] is the user's spelling. */
-    data class Matched(val keyword: String) : KeywordCheckResult
+    /** At least one configured keyword matched. */
+    data class Matched(val match: UnwantedKeywordMatch) : KeywordCheckResult
 
     /** Every source that answered returned no matching keyword. */
     data object NoMatch : KeywordCheckResult
@@ -60,7 +60,7 @@ internal object KeywordFilterRepository {
 
         val matched = findMatchingUnwantedKeyword(
             keywords = tmdbKeywords.orEmpty() + mdbListKeywords.orEmpty(),
-            unwantedKeywords = settings.keywords,
+            categories = settings.categories,
         )
         if (matched == null && tmdbKeywords == null) {
             // MDBList alone cannot confirm the automatic TMDB check, so a no-match there must not
@@ -71,7 +71,8 @@ internal object KeywordFilterRepository {
             imdbId = imdbId,
             settings = settings,
             manual = manual,
-            matchedKeyword = matched,
+            matchedKeyword = matched?.keyword,
+            matchedKind = matched?.kind ?: UnwantedKeywordCategoryKind.INAPPROPRIATE,
         )
         return if (matched != null) {
             KeywordCheckResult.Matched(matched)

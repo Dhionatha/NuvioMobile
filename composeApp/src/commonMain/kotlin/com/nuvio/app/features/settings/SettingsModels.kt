@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.ui.graphics.vector.ImageVector
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -207,6 +208,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.Look,
         parentPage = Layout,
     ),
+    UnwantedKeywordCategories(
+        titleRes = Res.string.settings_meta_unwanted_keyword_categories,
+        category = SettingsCategory.Look,
+        parentPage = MetaScreen,
+    ),
     Integrations(
         titleRes = Res.string.compose_settings_page_integrations,
         category = SettingsCategory.Services,
@@ -293,6 +299,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.UsenetStats -> Icons.Default.Dns
         SettingsPage.Homescreen -> Icons.Default.Dashboard
         SettingsPage.MetaScreen -> Icons.Default.Description
+        SettingsPage.UnwantedKeywordCategories -> Icons.Rounded.Tag
         SettingsPage.Integrations -> Icons.Default.Link
         SettingsPage.TmdbEnrichment -> Icons.Default.Link
         SettingsPage.MdbListRatings -> Icons.Default.Link

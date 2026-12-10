@@ -140,6 +140,7 @@ import com.nuvio.app.features.details.components.SeasonWatchedActionSheet
 import com.nuvio.app.features.details.components.TabletArtworkBackdropAlignment
 import com.nuvio.app.features.details.components.TabletDetailBackdrop
 import com.nuvio.app.features.details.components.TabletDetailHero
+import com.nuvio.app.features.details.components.UnwantedKeywordSheetActions
 import com.nuvio.app.features.details.components.TrailerPlayerPopup
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -200,6 +201,7 @@ import com.nuvio.app.navigation.DetailEpisodeFocus
 import com.nuvio.app.navigation.LocalUseNativeNavigation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -713,12 +715,12 @@ fun MetaDetailsScreen(
                 }
                 val keywordFilterSettings = remember(
                     metaScreenSettingsUiState.unwantedKeywordsEnabled,
-                    metaScreenSettingsUiState.unwantedKeywords,
+                    metaScreenSettingsUiState.unwantedKeywordCategories,
                     metaScreenSettingsUiState.unwantedKeywordsCheckMdbList,
                 ) {
                     UnwantedKeywordsSettings(
                         enabled = metaScreenSettingsUiState.unwantedKeywordsEnabled,
-                        keywords = metaScreenSettingsUiState.unwantedKeywords,
+                        categories = metaScreenSettingsUiState.unwantedKeywordCategories,
                         checkMdbList = metaScreenSettingsUiState.unwantedKeywordsCheckMdbList,
                     )
                 }
@@ -761,8 +763,20 @@ fun MetaDetailsScreen(
                                     manual = true,
                                 )
                                 val message = when (result) {
-                                    is KeywordCheckResult.Matched ->
-                                        getString(Res.string.details_keyword_filter_match, result.keyword)
+                                    is KeywordCheckResult.Matched -> {
+                                        val match = result.match
+                                        val categoryName = match.categoryName.ifBlank {
+                                            getString(Res.string.settings_meta_unwanted_keyword_categories_general)
+                                        }
+                                        val messageRes = if (
+                                            match.kind == UnwantedKeywordCategoryKind.POSSIBLE
+                                        ) {
+                                            Res.string.details_keyword_filter_possible_match
+                                        } else {
+                                            Res.string.details_keyword_filter_match
+                                        }
+                                        getString(messageRes, match.keyword, categoryName)
+                                    }
                                     KeywordCheckResult.NoMatch ->
                                         getString(Res.string.details_keyword_filter_no_match)
                                     KeywordCheckResult.Failed ->
@@ -775,6 +789,52 @@ fun MetaDetailsScreen(
                             }
                         }
                     }
+                }
+                val keywordSources = metaScreenSettingsUiState.keywordSources
+                val loadKeywordsForSheet: (suspend () -> List<String>)? = remember(
+                    meta.id,
+                    meta.type,
+                    meta.imdbId,
+                    id,
+                    keywordSources,
+                ) {
+                    {
+                        withTimeoutOrNull(5_000L) {
+                            runCatching {
+                                KeywordsRepository.fetch(
+                                    meta = meta,
+                                    fallbackItemId = id,
+                                    sources = keywordSources,
+                                )
+                            }.getOrDefault(emptyList())
+                        }.orEmpty()
+                    }
+                }
+                val unwantedKeywordSheetActions = remember(
+                    metaScreenSettingsUiState.unwantedKeywordCategories,
+                ) {
+                    UnwantedKeywordSheetActions(
+                        categories = metaScreenSettingsUiState.unwantedKeywordCategories,
+                        configuredKeywords = metaScreenSettingsUiState.unwantedKeywords
+                            .map(::normalizeUnwantedKeyword)
+                            .toSet(),
+                        isCategoryNameAvailable = { name ->
+                            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(name)
+                        },
+                        onAddKeyword = { categoryId, keyword ->
+                            MetaScreenSettingsRepository.addUnwantedKeywordToCategory(
+                                categoryId,
+                                keyword,
+                            )
+                        },
+                        onCreateCategoryWithKeyword = { name, kind, keyword ->
+                            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                                name,
+                                kind,
+                                keyword,
+                            )
+                        },
+                    )
                 }
                 val metaPreview = remember(meta) { meta.toMetaPreview() }
                 val todayIsoDate = CurrentDateProvider.todayIsoDate()
@@ -1532,6 +1592,8 @@ fun MetaDetailsScreen(
                                                 parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
                                                 keywordCheckInProgress = keywordCheckInProgress,
                                                 onCheckKeywords = if (keywordFilterCheckAvailable) onCheckKeywords else null,
+                                                onLoadKeywords = loadKeywordsForSheet,
+                                                unwantedActions = unwantedKeywordSheetActions,
                                                 actions = if (isSectionEnabled(MetaScreenSectionKey.ACTIONS)) {
                                                     {
                                                         DetailActions(
@@ -1671,6 +1733,8 @@ fun MetaDetailsScreen(
                                         parentsGuideIndicatorPlacement = parentsGuideIndicators.placement,
                                         keywordCheckInProgress = keywordCheckInProgress,
                                         onCheckKeywords = if (keywordFilterCheckAvailable) onCheckKeywords else null,
+                                        onLoadKeywords = loadKeywordsForSheet,
+                                        unwantedKeywordActions = unwantedKeywordSheetActions,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
@@ -2546,6 +2610,8 @@ private fun LazyListScope.configuredMetaSectionItems(
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
     keywordCheckInProgress: Boolean,
     onCheckKeywords: (() -> Unit)?,
+    onLoadKeywords: (suspend () -> List<String>)?,
+    unwantedKeywordActions: UnwantedKeywordSheetActions?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2613,6 +2679,8 @@ private fun LazyListScope.configuredMetaSectionItems(
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
+                    onLoadKeywords = onLoadKeywords,
+                    unwantedKeywordActions = unwantedKeywordActions,
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = animatedVisibilityScope,
                 )
@@ -2805,6 +2873,8 @@ private fun ConfiguredMetaSections(
     parentsGuideIndicatorPlacement: ParentsGuideIndicatorPlacement,
     keywordCheckInProgress: Boolean,
     onCheckKeywords: (() -> Unit)?,
+    onLoadKeywords: (suspend () -> List<String>)?,
+    unwantedKeywordActions: UnwantedKeywordSheetActions?,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
@@ -2840,6 +2910,8 @@ private fun ConfiguredMetaSections(
                     parentsGuideIndicatorPlacement = parentsGuideIndicatorPlacement,
                     keywordCheckInProgress = keywordCheckInProgress,
                     onCheckKeywords = onCheckKeywords,
+                    onLoadKeywords = onLoadKeywords,
+                    unwantedActions = unwantedKeywordActions,
                 )
             }
             MetaScreenSectionKey.WHERE_TO_WATCH -> {

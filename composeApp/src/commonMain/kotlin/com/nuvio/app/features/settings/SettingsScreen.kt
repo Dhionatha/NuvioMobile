@@ -791,6 +791,13 @@ private fun MobileSettingsScreen(
                 SettingsPage.MetaScreen -> metaScreenSettingsContent(
                     isTablet = false,
                     uiState = metaScreenSettingsUiState,
+                    onOpenKeywordCategories = {
+                        onPageChange(SettingsPage.UnwantedKeywordCategories)
+                    },
+                )
+                SettingsPage.UnwantedKeywordCategories -> unwantedKeywordCategoriesContent(
+                    isTablet = false,
+                    uiState = metaScreenSettingsUiState,
                 )
                 SettingsPage.Integrations -> integrationsContent(
                     isTablet = false,
@@ -1212,6 +1219,13 @@ private fun TabletSettingsScreen(
                         catalogErrorMessage = homescreenCatalogErrorMessage,
                     )
                     SettingsPage.MetaScreen -> metaScreenSettingsContent(
+                        isTablet = true,
+                        uiState = metaScreenSettingsUiState,
+                        onOpenKeywordCategories = {
+                            openInlinePage(SettingsPage.UnwantedKeywordCategories)
+                        },
+                    )
+                    SettingsPage.UnwantedKeywordCategories -> unwantedKeywordCategoriesContent(
                         isTablet = true,
                         uiState = metaScreenSettingsUiState,
                     )
