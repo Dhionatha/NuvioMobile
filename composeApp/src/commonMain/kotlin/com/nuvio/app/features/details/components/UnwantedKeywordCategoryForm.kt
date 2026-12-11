@@ -93,6 +93,12 @@ internal fun UnwantedKeywordCategoryForm(
                 ),
                 selected = kind == option,
                 onClick = { onKindChange(option) },
+                leadingIcon = {
+                    ParentsGuideCompatibilityIcon(
+                        state = option.indicator,
+                        contentDescription = null,
+                    )
+                },
             )
         }
     }
