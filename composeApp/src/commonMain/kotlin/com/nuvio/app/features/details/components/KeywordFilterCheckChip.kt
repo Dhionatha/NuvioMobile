@@ -53,6 +53,7 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.features.details.MaxUnwantedKeywordCategories
 import com.nuvio.app.features.details.MaxUnwantedKeywords
+import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.UnwantedKeywordCategory
 import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
 import com.nuvio.app.features.details.normalizeUnwantedKeyword
@@ -459,6 +460,7 @@ private fun KeywordSheetCategoryPickerContent(
                 title = displayName,
                 subtitle = kindLabel,
                 onClick = { onSelect(category) },
+                indicator = category.kind.indicator,
             )
         }
         if (canCreateCategory) {
@@ -476,6 +478,7 @@ private fun CategoryPickerRow(
     title: String,
     subtitle: String?,
     onClick: () -> Unit,
+    indicator: ParentsGuideCompatibility? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     Surface(
@@ -501,11 +504,22 @@ private fun CategoryPickerRow(
                     color = tokens.colors.textPrimary,
                 )
                 if (subtitle != null) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tokens.colors.textMuted,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (indicator != null) {
+                            ParentsGuideCompatibilityIcon(
+                                state = indicator,
+                                contentDescription = null,
+                            )
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tokens.colors.textMuted,
+                        )
+                    }
                 }
             }
             Icon(

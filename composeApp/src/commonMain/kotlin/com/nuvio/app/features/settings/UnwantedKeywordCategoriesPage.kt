@@ -71,6 +71,7 @@ import com.nuvio.app.features.details.MetaScreenSettingsUiState
 import com.nuvio.app.features.details.UnwantedKeywordCategory
 import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
 import com.nuvio.app.features.details.UnwantedKeywordsScope
+import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
 import com.nuvio.app.features.details.components.UnwantedKeywordCategoryForm
 import com.nuvio.app.features.details.filterKeywordSuggestions
 import com.nuvio.app.features.details.normalizeUnwantedKeyword
@@ -381,6 +382,12 @@ private fun UnwantedKeywordCategoryCard(
                             ) {
                                 NuvioToastController.show(duplicateNameMessage)
                             }
+                        },
+                        leadingIcon = {
+                            ParentsGuideCompatibilityIcon(
+                                state = kind.indicator,
+                                contentDescription = null,
+                            )
                         },
                     )
                 }
