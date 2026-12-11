@@ -802,8 +802,11 @@ fun MetaDetailsScreen(
                         configuredKeywords = metaScreenSettingsUiState.unwantedKeywords
                             .map(::normalizeUnwantedKeyword)
                             .toSet(),
-                        isCategoryNameAvailable = { name ->
-                            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(name)
+                        isCategoryNameAvailable = { name, kind ->
+                            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
+                                name,
+                                kind,
+                            )
                         },
                         onAddKeyword = { categoryId, keyword ->
                             MetaScreenSettingsRepository.addUnwantedKeywordToCategory(

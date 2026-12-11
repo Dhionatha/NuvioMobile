@@ -453,7 +453,7 @@ class MetaScreenSectionsTest {
     }
 
     @Test
-    fun categoriesRequireUniqueNamesAndGloballyUniqueKeywords() {
+    fun categoriesRequireAUniqueNameAndKindPairAndGloballyUniqueKeywords() {
         MetaScreenSettingsRepository.ensureLoaded()
         assertTrue(
             MetaScreenSettingsRepository.addUnwantedKeywordCategory(
@@ -462,12 +462,28 @@ class MetaScreenSectionsTest {
             ),
         )
         val violence = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+
+        // The same name is allowed with a different content indicator.
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "violence",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        // Reusing the same name with the same indicator is still rejected.
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "VIOLENCE",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
         assertFalse(
             MetaScreenSettingsRepository.addUnwantedKeywordCategory(
                 "violence",
                 UnwantedKeywordCategoryKind.POSSIBLE,
             ),
         )
+
         assertTrue(
             MetaScreenSettingsRepository.addUnwantedKeywordCategory(
                 "Language",
@@ -490,14 +506,107 @@ class MetaScreenSectionsTest {
             MetaScreenSettingsRepository.addUnwantedKeywordToCategory(language.id, "gore"),
         )
         assertFalse(
-            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable("violence"),
+            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
+                "violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
         )
+        assertFalse(
+            MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
+                "violence",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val possibleViolence = MetaScreenSettingsRepository.uiState.value
+            .unwantedKeywordCategories
+            .first { it.name == "violence" && it.kind == UnwantedKeywordCategoryKind.POSSIBLE }
         assertTrue(
             MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
                 "violence",
-                excludingId = violence.id,
+                UnwantedKeywordCategoryKind.POSSIBLE,
+                excludingId = possibleViolence.id,
             ),
         )
+    }
+
+    @Test
+    fun changingTheIndicatorRejectsANameAndKindPairInUse() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val inappropriate = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.kind == UnwantedKeywordCategoryKind.INAPPROPRIATE }
+
+        assertFalse(
+            MetaScreenSettingsRepository.setUnwantedKeywordCategoryKind(
+                inappropriate.id,
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        assertEquals(
+            UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+                .first { it.id == inappropriate.id }
+                .kind,
+        )
+    }
+
+    @Test
+    fun editingANameAndKindTogetherChecksTheFinalPairAtomically() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Language",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val violence = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.name == "Violence" }
+        val language = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.name == "Language" }
+
+        assertFalse(
+            MetaScreenSettingsRepository.editUnwantedKeywordCategory(
+                violence.id,
+                "Language",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.editUnwantedKeywordCategory(
+                language.id,
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+
+        assertTrue(
+            MetaScreenSettingsRepository.editUnwantedKeywordCategory(
+                violence.id,
+                "Language",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        val updated = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.id == violence.id }
+        assertEquals("Language", updated.name)
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, updated.kind)
     }
 
     @Test

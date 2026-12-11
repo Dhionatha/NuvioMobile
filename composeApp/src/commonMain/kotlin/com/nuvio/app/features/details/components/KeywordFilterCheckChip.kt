@@ -88,7 +88,7 @@ import org.jetbrains.compose.resources.stringResource
 data class UnwantedKeywordSheetActions(
     val categories: List<UnwantedKeywordCategory>,
     val configuredKeywords: Set<String>,
-    val isCategoryNameAvailable: (String) -> Boolean,
+    val isCategoryNameAvailable: (String, UnwantedKeywordCategoryKind) -> Boolean,
     val onAddKeyword: (categoryId: String, keyword: String) -> Boolean,
     val onCreateCategoryWithKeyword: (
         name: String,
@@ -199,7 +199,8 @@ private fun KeywordFilterKeywordsSheet(
         mutableStateOf(keywords.isEmpty() && onLoadKeywords != null)
     }
     var mode by remember { mutableStateOf<KeywordSheetMode>(KeywordSheetMode.Keywords) }
-    val scrollState = rememberScrollState()
+    val keywordsScrollState = rememberScrollState()
+    val pickerScrollState = rememberScrollState()
     val duplicateMessage = stringResource(Res.string.settings_meta_unwanted_keywords_duplicate)
     val limitMessage = stringResource(
         Res.string.settings_meta_unwanted_keywords_limit,
@@ -215,7 +216,11 @@ private fun KeywordFilterKeywordsSheet(
         loading = false
     }
     LaunchedEffect(mode) {
-        scrollState.scrollTo(0)
+        // The picker panes are shorter than the keyword list; always start them at the top
+        // instead of reusing whatever offset the list had.
+        if (mode != KeywordSheetMode.Keywords) {
+            pickerScrollState.scrollTo(0)
+        }
     }
     PlatformBackHandler(enabled = mode != KeywordSheetMode.Keywords) {
         mode = when (val current = mode) {
@@ -259,29 +264,41 @@ private fun KeywordFilterKeywordsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp)
                 .padding(top = 4.dp, bottom = nuvioSafeBottomPadding(20.dp)),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val current = mode) {
-                KeywordSheetMode.Keywords -> KeywordSheetKeywordsContent(
-                    keywords = displayedKeywords,
-                    loading = loading,
-                    unwantedActions = unwantedActions,
-                    onKeywordLongPress = ::openKeywordPicker,
-                )
-                is KeywordSheetMode.PickCategory -> KeywordSheetCategoryPickerContent(
-                    keyword = current.keyword,
-                    categories = unwantedActions?.categories.orEmpty(),
-                    canCreateCategory = (unwantedActions?.categories?.size ?: 0) <
-                        MaxUnwantedKeywordCategories,
-                    onBack = { mode = KeywordSheetMode.Keywords },
-                    onSelect = { category -> addKeywordToCategory(category, current.keyword) },
-                    onCreateCategory = {
-                        mode = KeywordSheetMode.CreateCategory(current.keyword)
-                    },
-                )
+                KeywordSheetMode.Keywords -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(keywordsScrollState),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    KeywordSheetKeywordsContent(
+                        keywords = displayedKeywords,
+                        loading = loading,
+                        unwantedActions = unwantedActions,
+                        onKeywordLongPress = ::openKeywordPicker,
+                    )
+                }
+                is KeywordSheetMode.PickCategory -> Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(pickerScrollState),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    KeywordSheetCategoryPickerContent(
+                        keyword = current.keyword,
+                        categories = unwantedActions?.categories.orEmpty(),
+                        canCreateCategory = (unwantedActions?.categories?.size ?: 0) <
+                            MaxUnwantedKeywordCategories,
+                        onBack = { mode = KeywordSheetMode.Keywords },
+                        onSelect = { category -> addKeywordToCategory(category, current.keyword) },
+                        onCreateCategory = {
+                            mode = KeywordSheetMode.CreateCategory(current.keyword)
+                        },
+                    )
+                }
                 is KeywordSheetMode.CreateCategory -> {
                     val actions = unwantedActions
                     if (actions == null) {
@@ -289,14 +306,21 @@ private fun KeywordFilterKeywordsSheet(
                             mode = KeywordSheetMode.Keywords
                         }
                     } else {
-                        KeywordSheetCreateCategoryContent(
-                            keyword = current.keyword,
-                            actions = actions,
-                            onBack = {
-                                mode = KeywordSheetMode.PickCategory(current.keyword)
-                            },
-                            onCreated = { mode = KeywordSheetMode.Keywords },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(pickerScrollState),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KeywordSheetCreateCategoryContent(
+                                keyword = current.keyword,
+                                actions = actions,
+                                onBack = {
+                                    mode = KeywordSheetMode.PickCategory(current.keyword)
+                                },
+                                onCreated = { mode = KeywordSheetMode.Keywords },
+                            )
+                        }
                     }
                 }
             }
@@ -313,6 +337,11 @@ private fun KeywordSheetKeywordsContent(
     onKeywordLongPress: (String) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    // Provider keywords can contain variants that only differ in punctuation or invisible
+    // characters; they normalize to the same filter keyword, so show a single chip for them.
+    val uniqueKeywords = remember(keywords) {
+        keywords.distinctBy { normalizeUnwantedKeyword(it) }
+    }
     Text(
         text = stringResource(Res.string.details_keywords),
         style = MaterialTheme.typography.titleMedium,
@@ -341,7 +370,7 @@ private fun KeywordSheetKeywordsContent(
                 color = tokens.colors.textMuted,
             )
         }
-    } else if (keywords.isEmpty()) {
+    } else if (uniqueKeywords.isEmpty()) {
         Text(
             text = stringResource(Res.string.details_keywords_empty),
             style = MaterialTheme.typography.bodyMedium,
@@ -352,7 +381,7 @@ private fun KeywordSheetKeywordsContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            keywords.forEach { keyword ->
+            uniqueKeywords.forEach { keyword ->
                 val added = unwantedActions != null &&
                     normalizeUnwantedKeyword(keyword) in unwantedActions.configuredKeywords
                 KeywordPreviewChip(
@@ -502,7 +531,7 @@ private fun KeywordSheetCreateCategoryContent(
     }
     val trimmedName = name.trim()
     val duplicate = trimmedName.isNotEmpty() &&
-        !actions.isCategoryNameAvailable(trimmedName)
+        !actions.isCategoryNameAvailable(trimmedName, kind)
 
     KeywordSheetHeader(
         title = stringResource(Res.string.settings_meta_unwanted_keyword_category_create),

@@ -1041,14 +1041,14 @@
     <string name="settings_meta_unwanted_keyword_category_delete_message">The category and its %1$d keywords will be removed. This cannot be undone.</string>
     <string name="settings_meta_unwanted_keyword_category_name">Category name</string>
     <string name="settings_meta_unwanted_keyword_category_name_hint">e.g. Violence</string>
-    <string name="settings_meta_unwanted_keyword_category_name_duplicate">Another category already uses this name.</string>
+    <string name="settings_meta_unwanted_keyword_category_name_duplicate">Another category already uses this name with this indicator.</string>
     <string name="settings_meta_unwanted_keyword_category_kind">Indicator on match</string>
     <string name="settings_meta_unwanted_keyword_category_kind_description">Inappropriate wins when more than one category matches, so a possible alert never hides a confirmed match.</string>
     <string name="settings_meta_unwanted_keyword_category_kind_inappropriate">Inappropriate</string>
     <string name="settings_meta_unwanted_keyword_category_kind_inappropriate_description">Marks matched titles with the inappropriate content indicator.</string>
     <string name="settings_meta_unwanted_keyword_category_kind_possible">Possible alert</string>
     <string name="settings_meta_unwanted_keyword_category_kind_possible_description">Marks matched titles with the possible alert content indicator.</string>
-    <string name="settings_meta_unwanted_keyword_category_keywords">Keywords</string>
+    <string name="settings_meta_unwanted_keyword_category_keywords">Keywords (%1$d)</string>
     <string name="settings_meta_unwanted_keyword_category_keywords_empty">No keywords in this category yet.</string>
     <string name="settings_meta_unwanted_keyword_category_add">Add keyword</string>
     <string name="settings_meta_unwanted_keyword_category_duplicate">This keyword is already used.</string>
