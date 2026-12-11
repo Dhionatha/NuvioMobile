@@ -1059,14 +1059,14 @@
     <string name="settings_meta_unwanted_keyword_category_delete_message">A categoria e suas %1$d palavras-chave serão removidas. Esta ação não pode ser desfeita.</string>
     <string name="settings_meta_unwanted_keyword_category_name">Nome da categoria</string>
     <string name="settings_meta_unwanted_keyword_category_name_hint">ex.: Violência</string>
-    <string name="settings_meta_unwanted_keyword_category_name_duplicate">Outra categoria já usa este nome.</string>
+    <string name="settings_meta_unwanted_keyword_category_name_duplicate">Outra categoria já usa este nome com este indicador.</string>
     <string name="settings_meta_unwanted_keyword_category_kind">Indicador ao corresponder</string>
     <string name="settings_meta_unwanted_keyword_category_kind_description">Inadequado prevalece quando mais de uma categoria corresponde, então um possível alerta nunca esconde uma correspondência confirmada.</string>
     <string name="settings_meta_unwanted_keyword_category_kind_inappropriate">Inadequado</string>
     <string name="settings_meta_unwanted_keyword_category_kind_inappropriate_description">Marca os títulos correspondentes com o indicador de conteúdo inadequado.</string>
     <string name="settings_meta_unwanted_keyword_category_kind_possible">Possível alerta</string>
     <string name="settings_meta_unwanted_keyword_category_kind_possible_description">Marca os títulos correspondentes com o indicador de possível alerta.</string>
-    <string name="settings_meta_unwanted_keyword_category_keywords">Palavras-chave</string>
+    <string name="settings_meta_unwanted_keyword_category_keywords">Palavras-chave (%1$d)</string>
     <string name="settings_meta_unwanted_keyword_category_keywords_empty">Ainda não há palavras-chave nesta categoria.</string>
     <string name="settings_meta_unwanted_keyword_category_add">Adicionar palavra-chave</string>
     <string name="settings_meta_unwanted_keyword_category_duplicate">Esta palavra-chave já está sendo usada.</string>

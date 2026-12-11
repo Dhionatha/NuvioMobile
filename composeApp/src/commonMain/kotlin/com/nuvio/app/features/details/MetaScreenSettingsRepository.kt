@@ -658,9 +658,15 @@ object MetaScreenSettingsRepository {
         return unwantedKeywordCategories.size < MaxUnwantedKeywordCategories
     }
 
-    /** Whether [name] is non-blank and unused by another category. */
+    /**
+     * Whether [name] is non-blank and unused with [kind] by another category.
+     *
+     * Names may repeat as long as the content indicator differs; two categories with the same
+     * name and the same indicator would be indistinguishable in the category picker.
+     */
     fun isUnwantedKeywordCategoryNameAvailable(
         name: String,
+        kind: UnwantedKeywordCategoryKind,
         excludingId: String? = null,
     ): Boolean {
         ensureLoaded()
@@ -668,6 +674,7 @@ object MetaScreenSettingsRepository {
         if (normalized.isEmpty()) return false
         return unwantedKeywordCategories.none { category ->
             category.id != excludingId &&
+                category.kind == kind &&
                 normalizeUnwantedKeywordCategoryName(category.name).lowercase() == normalized
         }
     }
@@ -691,7 +698,7 @@ object MetaScreenSettingsRepository {
     ): Boolean {
         ensureLoaded()
         if (!canAddUnwantedKeywordCategory()) return false
-        if (!isUnwantedKeywordCategoryNameAvailable(name)) return false
+        if (!isUnwantedKeywordCategoryNameAvailable(name, kind)) return false
         val displayKeyword = keyword?.let { raw ->
             normalizeUnwantedKeywordList(listOf(raw)).firstOrNull()
         }
@@ -709,9 +716,36 @@ object MetaScreenSettingsRepository {
 
     fun renameUnwantedKeywordCategory(categoryId: String, name: String): Boolean {
         ensureLoaded()
-        if (!isUnwantedKeywordCategoryNameAvailable(name, excludingId = categoryId)) return false
+        val category = unwantedKeywordCategories.firstOrNull { it.id == categoryId } ?: return false
+        if (!isUnwantedKeywordCategoryNameAvailable(name, category.kind, excludingId = categoryId)) {
+            return false
+        }
+        return updateUnwantedKeywordCategory(categoryId) { current ->
+            current.copy(name = normalizeUnwantedKeywordCategoryName(name))
+        }
+    }
+
+    /**
+     * Renames and re-kinds a category in one step.
+     *
+     * The editor changes both fields at once, so validating the final name/kind pair atomically
+     * avoids a transient conflict between the old and new values.
+     */
+    fun editUnwantedKeywordCategory(
+        categoryId: String,
+        name: String,
+        kind: UnwantedKeywordCategoryKind,
+    ): Boolean {
+        ensureLoaded()
+        if (unwantedKeywordCategories.none { it.id == categoryId }) return false
+        if (!isUnwantedKeywordCategoryNameAvailable(name, kind, excludingId = categoryId)) {
+            return false
+        }
         return updateUnwantedKeywordCategory(categoryId) { category ->
-            category.copy(name = normalizeUnwantedKeywordCategoryName(name))
+            category.copy(
+                name = normalizeUnwantedKeywordCategoryName(name),
+                kind = kind,
+            )
         }
     }
 
@@ -720,8 +754,18 @@ object MetaScreenSettingsRepository {
         kind: UnwantedKeywordCategoryKind,
     ): Boolean {
         ensureLoaded()
-        return updateUnwantedKeywordCategory(categoryId) { category ->
-            category.copy(kind = kind)
+        val category = unwantedKeywordCategories.firstOrNull { it.id == categoryId } ?: return false
+        // The migrated default category has a blank name; a blank name cannot collide with another
+        // creatable category, so only named categories need the pair check.
+        val hasName = normalizeUnwantedKeywordCategoryName(category.name).isNotEmpty()
+        if (
+            hasName &&
+            !isUnwantedKeywordCategoryNameAvailable(category.name, kind, excludingId = categoryId)
+        ) {
+            return false
+        }
+        return updateUnwantedKeywordCategory(categoryId) { current ->
+            current.copy(kind = kind)
         }
     }
 

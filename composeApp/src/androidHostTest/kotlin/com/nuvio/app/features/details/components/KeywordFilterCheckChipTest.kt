@@ -2,12 +2,16 @@ package com.nuvio.app.features.details.components
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.nuvio.app.core.ui.NuvioTheme
@@ -38,6 +42,51 @@ class KeywordFilterCheckChipTest {
         compose.onNodeWithText("Keywords").assertIsDisplayed()
         compose.onNodeWithText("Space Opera").assertIsDisplayed()
         compose.onNodeWithText("Time Travel").assertIsDisplayed()
+    }
+
+    @Test
+    fun normalizedDuplicateKeywordsRenderASingleChip() {
+        showChip(keywords = listOf("Sci-Fi", "Sci Fi", "sci-fi"))
+
+        openKeywordsSheet()
+
+        assertEquals(1, compose.onAllNodesWithText("Sci-Fi").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Sci Fi").assertDoesNotExist()
+        compose.onNodeWithText("sci-fi").assertDoesNotExist()
+    }
+
+    @Test
+    fun returningToTheListAfterAddingAKeywordKeepsASingleNormalizedChip() {
+        showChip(
+            keywords = listOf("Sci-Fi", "Sci Fi", "Space Opera"),
+            unwantedActions = actions(),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Sci-Fi")
+        compose.onNodeWithText("Violence").performClick()
+
+        assertEquals(1, compose.onAllNodesWithText("Sci-Fi").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Sci Fi").assertDoesNotExist()
+        compose.onNodeWithText("Space Opera").assertIsDisplayed()
+    }
+
+    @Test
+    fun returningToTheListAfterAddingAKeywordKeepsTheScrollPosition() {
+        showChip(
+            keywords = (1..600).map { "Keyword $it" },
+            unwantedActions = actions(),
+        )
+
+        openKeywordsSheet()
+        compose.onNodeWithText("Keyword 600").performScrollTo()
+        compose.onNodeWithText("Keyword 600").assertIsDisplayed()
+        compose.onNodeWithText("Keyword 1").assertIsNotDisplayed()
+        addKeywordToCategory("Keyword 600")
+        compose.onNodeWithText("Violence").performClick()
+
+        compose.onNodeWithText("Keyword 600").assertIsDisplayed()
+        compose.onNodeWithText("Keyword 1").assertIsNotDisplayed()
     }
 
     @Test
@@ -139,6 +188,34 @@ class KeywordFilterCheckChipTest {
     }
 
     @Test
+    fun theCreateFormRevalidatesTheNameWhenTheIndicatorChanges() {
+        var createdKind: UnwantedKeywordCategoryKind? = null
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                isCategoryNameAvailable = { name, kind ->
+                    name != "Space" || kind == UnwantedKeywordCategoryKind.POSSIBLE
+                },
+                onCreateCategoryWithKeyword = { _, kind, _ ->
+                    createdKind = kind
+                    true
+                },
+            ),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+        compose.onNodeWithText("New category").performClick()
+        compose.onNodeWithText("Category name").performTextInput("Space")
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+
+        compose.onNodeWithText("Possible alert").performClick()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, createdKind)
+    }
+
+    @Test
     fun alreadyConfiguredKeywordsShowACheckAndDoNotOpenThePicker() {
         NuvioToastController.dismiss()
         showChip(
@@ -173,6 +250,7 @@ class KeywordFilterCheckChipTest {
 
     private fun actions(
         configuredKeywords: Set<String> = emptySet(),
+        isCategoryNameAvailable: (String, UnwantedKeywordCategoryKind) -> Boolean = { _, _ -> true },
         onAddKeyword: (String, String) -> Boolean = { _, _ -> true },
         onCreateCategoryWithKeyword: (
             String,
@@ -188,7 +266,7 @@ class KeywordFilterCheckChipTest {
             ),
         ),
         configuredKeywords = configuredKeywords,
-        isCategoryNameAvailable = { true },
+        isCategoryNameAvailable = isCategoryNameAvailable,
         onAddKeyword = onAddKeyword,
         onCreateCategoryWithKeyword = onCreateCategoryWithKeyword,
     )
