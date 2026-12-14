@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -141,6 +142,68 @@ class KeywordFilterCheckChipTest {
     }
 
     @Test
+    fun categoryPickerSplitsCategoriesIntoIndicatorTabs() {
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                categories = listOf(
+                    UnwantedKeywordCategory(
+                        id = "violence-id",
+                        name = "Violence",
+                        kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                        keywords = listOf("gore"),
+                    ),
+                    UnwantedKeywordCategory(
+                        id = "language-id",
+                        name = "Language",
+                        kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                        keywords = listOf("insult", "slur"),
+                    ),
+                ),
+            ),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+
+        compose.onNodeWithTag(UnwantedKeywordCategoryKind.INAPPROPRIATE.tabTestTag)
+            .assertIsDisplayed()
+        compose.onNodeWithText("Violence").assertIsDisplayed()
+        compose.onNodeWithText("Keywords (1)").assertIsDisplayed()
+        compose.onNodeWithText("Language").assertDoesNotExist()
+
+        compose.onNodeWithTag(UnwantedKeywordCategoryKind.POSSIBLE.tabTestTag).performClick()
+
+        compose.onNodeWithText("Language").assertIsDisplayed()
+        compose.onNodeWithText("Keywords (2)").assertIsDisplayed()
+        compose.onNodeWithText("Violence").assertDoesNotExist()
+    }
+
+    @Test
+    fun thePickerOpensBeforeTheLongPressIsReleased() {
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(),
+        )
+
+        openKeywordsSheet()
+        compose.onNodeWithContentDescription("Add Space Opera to a category")
+            .performTouchInput { down(center) }
+
+        compose.mainClock.advanceTimeBy(700)
+
+        // The sheet switches to the picker while the finger is still down.
+        compose.onNodeWithText("Add “Space Opera” to a category").assertIsDisplayed()
+        compose.onNodeWithText("Violence").assertIsDisplayed()
+
+        compose.onNodeWithText("Violence").performTouchInput { up() }
+
+        // Releasing must not dismiss the sheet or close the picker.
+        compose.onNodeWithText("Add “Space Opera” to a category").assertIsDisplayed()
+        compose.onNodeWithText("Violence").assertIsDisplayed()
+    }
+
+    @Test
     fun pickingACategoryAddsTheKeywordAndReturnsToTheList() {
         var added: Pair<String, String>? = null
         showChip(
@@ -182,6 +245,33 @@ class KeywordFilterCheckChipTest {
 
         assertEquals(
             Triple("Space", UnwantedKeywordCategoryKind.INAPPROPRIATE, "Space Opera"),
+            created,
+        )
+        compose.onNodeWithText("Keywords").assertIsDisplayed()
+    }
+
+    @Test
+    fun creatingACategoryFromThePossibleTabPreselectsThatIndicator() {
+        var created: Triple<String, UnwantedKeywordCategoryKind, String>? = null
+        showChip(
+            keywords = listOf("Space Opera"),
+            unwantedActions = actions(
+                onCreateCategoryWithKeyword = { name, kind, keyword ->
+                    created = Triple(name, kind, keyword)
+                    true
+                },
+            ),
+        )
+
+        openKeywordsSheet()
+        addKeywordToCategory("Space Opera")
+        compose.onNodeWithTag(UnwantedKeywordCategoryKind.POSSIBLE.tabTestTag).performClick()
+        compose.onNodeWithText("New category").performClick()
+        compose.onNodeWithText("Category name").performTextInput("Space")
+        compose.onNodeWithText("Save").performClick()
+
+        assertEquals(
+            Triple("Space", UnwantedKeywordCategoryKind.POSSIBLE, "Space Opera"),
             created,
         )
         compose.onNodeWithText("Keywords").assertIsDisplayed()
@@ -249,6 +339,13 @@ class KeywordFilterCheckChipTest {
     }
 
     private fun actions(
+        categories: List<UnwantedKeywordCategory> = listOf(
+            UnwantedKeywordCategory(
+                id = "violence-id",
+                name = "Violence",
+                kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        ),
         configuredKeywords: Set<String> = emptySet(),
         isCategoryNameAvailable: (String, UnwantedKeywordCategoryKind) -> Boolean = { _, _ -> true },
         onAddKeyword: (String, String) -> Boolean = { _, _ -> true },
@@ -258,13 +355,7 @@ class KeywordFilterCheckChipTest {
             String,
         ) -> Boolean = { _, _, _ -> true },
     ): UnwantedKeywordSheetActions = UnwantedKeywordSheetActions(
-        categories = listOf(
-            UnwantedKeywordCategory(
-                id = "violence-id",
-                name = "Violence",
-                kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
-            ),
-        ),
+        categories = categories,
         configuredKeywords = configuredKeywords,
         isCategoryNameAvailable = isCategoryNameAvailable,
         onAddKeyword = onAddKeyword,
