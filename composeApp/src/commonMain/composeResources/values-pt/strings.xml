@@ -1025,6 +1025,7 @@
     <string name="settings_meta_unwanted_keyword_categories_limit">Podes criar até %1$d categorias.</string>
     <string name="settings_meta_unwanted_keyword_categories_empty">Ainda não há categorias. Adiciona uma para começar a agrupar as tuas palavras-chave.</string>
     <string name="settings_meta_unwanted_keyword_categories_general">Geral</string>
+    <string name="settings_meta_unwanted_keyword_categories_empty_group">Ainda não há categorias com este indicador. Adiciona uma para agrupar as tuas palavras-chave.</string>
     <string name="settings_meta_unwanted_keyword_category_create">Nova categoria</string>
     <string name="settings_meta_unwanted_keyword_category_edit_title">Editar categoria</string>
     <string name="settings_meta_unwanted_keyword_category_edit">Editar categoria</string>
