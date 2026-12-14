@@ -1,14 +1,19 @@
 package com.nuvio.app.features.details.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +61,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.features.details.MaxUnwantedKeywordCategories
 import com.nuvio.app.features.details.MaxUnwantedKeywords
-import com.nuvio.app.features.details.ParentsGuideCompatibility
 import com.nuvio.app.features.details.UnwantedKeywordCategory
 import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
 import com.nuvio.app.features.details.normalizeUnwantedKeyword
@@ -72,10 +79,10 @@ import nuvio.composeapp.generated.resources.details_keywords_added
 import nuvio.composeapp.generated.resources.details_keywords_empty
 import nuvio.composeapp.generated.resources.details_keywords_hold_to_add
 import nuvio.composeapp.generated.resources.details_keywords_loading
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_empty_group
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_general
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_create
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_inappropriate
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_possible
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_keywords
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_duplicate
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_limit
 import org.jetbrains.compose.resources.stringResource
@@ -192,7 +199,20 @@ private fun KeywordFilterKeywordsSheet(
     unwantedActions: UnwantedKeywordSheetActions?,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // The picker replaces the keyword list while the long-press finger is still down. Disabling
+    // the sheet drag until that gesture ends keeps the layout change from dismissing the sheet.
+    var sheetGesturesEnabled by remember { mutableStateOf(true) }
+    val confirmSheetValueChange = remember {
+        { value: SheetValue ->
+            // The up event can arrive before the disabled gestures reach the sheet, so veto
+            // hiding while the long-press gesture is still in progress.
+            value != SheetValue.Hidden || sheetGesturesEnabled
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = confirmSheetValueChange,
+    )
     val coroutineScope = rememberCoroutineScope()
     val tokens = MaterialTheme.nuvio
     var displayedKeywords by remember(keywords) { mutableStateOf(keywords) }
@@ -200,6 +220,9 @@ private fun KeywordFilterKeywordsSheet(
         mutableStateOf(keywords.isEmpty() && onLoadKeywords != null)
     }
     var mode by remember { mutableStateOf<KeywordSheetMode>(KeywordSheetMode.Keywords) }
+    var pickerKind by rememberSaveable {
+        mutableStateOf(UnwantedKeywordCategoryKind.INAPPROPRIATE)
+    }
     val keywordsScrollState = rememberScrollState()
     val pickerScrollState = rememberScrollState()
     val duplicateMessage = stringResource(Res.string.settings_meta_unwanted_keywords_duplicate)
@@ -221,7 +244,13 @@ private fun KeywordFilterKeywordsSheet(
         // instead of reusing whatever offset the list had.
         if (mode != KeywordSheetMode.Keywords) {
             pickerScrollState.scrollTo(0)
+        } else {
+            sheetGesturesEnabled = true
         }
+    }
+    LaunchedEffect(pickerKind) {
+        // Switching tabs should reveal the first category of the selected indicator.
+        pickerScrollState.scrollTo(0)
     }
     PlatformBackHandler(enabled = mode != KeywordSheetMode.Keywords) {
         mode = when (val current = mode) {
@@ -236,14 +265,19 @@ private fun KeywordFilterKeywordsSheet(
         }
     }
 
-    fun openKeywordPicker(keyword: String) {
+    fun openKeywordPicker(keyword: String, fromPointerPress: Boolean) {
         val actions = unwantedActions ?: return
         when {
             normalizeUnwantedKeyword(keyword) in actions.configuredKeywords ->
                 NuvioToastController.show(duplicateMessage)
             actions.configuredKeywords.size >= MaxUnwantedKeywords ->
                 NuvioToastController.show(limitMessage)
-            else -> mode = KeywordSheetMode.PickCategory(keyword)
+            else -> {
+                if (fromPointerPress) {
+                    sheetGesturesEnabled = false
+                }
+                mode = KeywordSheetMode.PickCategory(keyword)
+            }
         }
     }
 
@@ -261,10 +295,21 @@ private fun KeywordFilterKeywordsSheet(
     NuvioModalBottomSheet(
         onDismissRequest = dismiss,
         sheetState = sheetState,
+        gesturesEnabled = sheetGesturesEnabled,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            if (!sheetGesturesEnabled && event.changes.none { it.pressed }) {
+                                sheetGesturesEnabled = true
+                            }
+                        }
+                    }
+                }
                 .padding(horizontal = 20.dp)
                 .padding(top = 4.dp, bottom = nuvioSafeBottomPadding(20.dp)),
         ) {
@@ -282,24 +327,20 @@ private fun KeywordFilterKeywordsSheet(
                         onKeywordLongPress = ::openKeywordPicker,
                     )
                 }
-                is KeywordSheetMode.PickCategory -> Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(pickerScrollState),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    KeywordSheetCategoryPickerContent(
-                        keyword = current.keyword,
-                        categories = unwantedActions?.categories.orEmpty(),
-                        canCreateCategory = (unwantedActions?.categories?.size ?: 0) <
-                            MaxUnwantedKeywordCategories,
-                        onBack = { mode = KeywordSheetMode.Keywords },
-                        onSelect = { category -> addKeywordToCategory(category, current.keyword) },
-                        onCreateCategory = {
-                            mode = KeywordSheetMode.CreateCategory(current.keyword)
-                        },
-                    )
-                }
+                is KeywordSheetMode.PickCategory -> KeywordSheetCategoryPickerContent(
+                    keyword = current.keyword,
+                    categories = unwantedActions?.categories.orEmpty(),
+                    selectedKind = pickerKind,
+                    onKindSelected = { pickerKind = it },
+                    canCreateCategory = (unwantedActions?.categories?.size ?: 0) <
+                        MaxUnwantedKeywordCategories,
+                    onBack = { mode = KeywordSheetMode.Keywords },
+                    onSelect = { category -> addKeywordToCategory(category, current.keyword) },
+                    onCreateCategory = {
+                        mode = KeywordSheetMode.CreateCategory(current.keyword)
+                    },
+                    scrollState = pickerScrollState,
+                )
                 is KeywordSheetMode.CreateCategory -> {
                     val actions = unwantedActions
                     if (actions == null) {
@@ -316,6 +357,7 @@ private fun KeywordFilterKeywordsSheet(
                             KeywordSheetCreateCategoryContent(
                                 keyword = current.keyword,
                                 actions = actions,
+                                initialKind = pickerKind,
                                 onBack = {
                                     mode = KeywordSheetMode.PickCategory(current.keyword)
                                 },
@@ -335,7 +377,7 @@ private fun KeywordSheetKeywordsContent(
     keywords: List<String>,
     loading: Boolean,
     unwantedActions: UnwantedKeywordSheetActions?,
-    onKeywordLongPress: (String) -> Unit,
+    onKeywordLongPress: (String, Boolean) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     // Provider keywords can contain variants that only differ in punctuation or invisible
@@ -389,7 +431,7 @@ private fun KeywordSheetKeywordsContent(
                     keyword = keyword,
                     added = added,
                     onLongClick = if (unwantedActions != null) {
-                        { onKeywordLongPress(keyword) }
+                        { fromPointerPress -> onKeywordLongPress(keyword, fromPointerPress) }
                     } else {
                         null
                     },
@@ -434,41 +476,69 @@ private fun KeywordSheetHeader(
 private fun KeywordSheetCategoryPickerContent(
     keyword: String,
     categories: List<UnwantedKeywordCategory>,
+    selectedKind: UnwantedKeywordCategoryKind,
+    onKindSelected: (UnwantedKeywordCategoryKind) -> Unit,
     canCreateCategory: Boolean,
     onBack: () -> Unit,
     onSelect: (UnwantedKeywordCategory) -> Unit,
     onCreateCategory: () -> Unit,
+    scrollState: ScrollState,
 ) {
-    KeywordSheetHeader(
-        title = stringResource(Res.string.details_keywords_add_to_category, keyword),
-        onBack = onBack,
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        categories.forEach { category ->
-            val displayName = category.name.ifBlank {
-                stringResource(Res.string.settings_meta_unwanted_keyword_categories_general)
+    val tokens = MaterialTheme.nuvio
+    val kindCategories = categories.filter { it.kind == selectedKind }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        KeywordSheetHeader(
+            title = stringResource(Res.string.details_keywords_add_to_category, keyword),
+            onBack = onBack,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        UnwantedKeywordCategoryTabs(
+            selectedKind = selectedKind,
+            onKindSelected = onKindSelected,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(scrollState)
+                .padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (kindCategories.isEmpty()) {
+                Text(
+                    text = stringResource(
+                        Res.string.settings_meta_unwanted_keyword_categories_empty_group,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tokens.colors.textMuted,
+                )
+            } else {
+                kindCategories.forEach { category ->
+                    val displayName = category.name.ifBlank {
+                        stringResource(
+                            Res.string.settings_meta_unwanted_keyword_categories_general,
+                        )
+                    }
+                    CategoryPickerRow(
+                        title = displayName,
+                        subtitle = stringResource(
+                            Res.string.settings_meta_unwanted_keyword_category_keywords,
+                            category.keywords.size,
+                        ),
+                        onClick = { onSelect(category) },
+                    )
+                }
             }
-            val kindLabel = stringResource(
-                when (category.kind) {
-                    UnwantedKeywordCategoryKind.INAPPROPRIATE ->
-                        Res.string.settings_meta_unwanted_keyword_category_kind_inappropriate
-                    UnwantedKeywordCategoryKind.POSSIBLE ->
-                        Res.string.settings_meta_unwanted_keyword_category_kind_possible
-                },
-            )
-            CategoryPickerRow(
-                title = displayName,
-                subtitle = kindLabel,
-                onClick = { onSelect(category) },
-                indicator = category.kind.indicator,
-            )
-        }
-        if (canCreateCategory) {
-            CategoryPickerRow(
-                title = stringResource(Res.string.settings_meta_unwanted_keyword_category_create),
-                subtitle = null,
-                onClick = onCreateCategory,
-            )
+            if (canCreateCategory) {
+                CategoryPickerRow(
+                    title = stringResource(
+                        Res.string.settings_meta_unwanted_keyword_category_create,
+                    ),
+                    subtitle = null,
+                    onClick = onCreateCategory,
+                )
+            }
         }
     }
 }
@@ -478,7 +548,6 @@ private fun CategoryPickerRow(
     title: String,
     subtitle: String?,
     onClick: () -> Unit,
-    indicator: ParentsGuideCompatibility? = null,
 ) {
     val tokens = MaterialTheme.nuvio
     Surface(
@@ -504,22 +573,11 @@ private fun CategoryPickerRow(
                     color = tokens.colors.textPrimary,
                 )
                 if (subtitle != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (indicator != null) {
-                            ParentsGuideCompatibilityIcon(
-                                state = indicator,
-                                contentDescription = null,
-                            )
-                        }
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = tokens.colors.textMuted,
-                        )
-                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.colors.textMuted,
+                    )
                 }
             }
             Icon(
@@ -536,13 +594,12 @@ private fun CategoryPickerRow(
 private fun KeywordSheetCreateCategoryContent(
     keyword: String,
     actions: UnwantedKeywordSheetActions,
+    initialKind: UnwantedKeywordCategoryKind,
     onBack: () -> Unit,
     onCreated: () -> Unit,
 ) {
     var name by rememberSaveable(keyword) { mutableStateOf("") }
-    var kind by rememberSaveable(keyword) {
-        mutableStateOf(UnwantedKeywordCategoryKind.INAPPROPRIATE)
-    }
+    var kind by rememberSaveable(keyword) { mutableStateOf(initialKind) }
     val trimmedName = name.trim()
     val duplicate = trimmedName.isNotEmpty() &&
         !actions.isCategoryNameAvailable(trimmedName, kind)
@@ -582,7 +639,7 @@ private fun KeywordSheetCreateCategoryContent(
 private fun KeywordPreviewChip(
     keyword: String,
     added: Boolean,
-    onLongClick: (() -> Unit)?,
+    onLongClick: ((fromPointerPress: Boolean) -> Unit)?,
 ) {
     val tokens = MaterialTheme.nuvio
     val addLabel = stringResource(
@@ -590,25 +647,7 @@ private fun KeywordPreviewChip(
         keyword,
     )
     val addedDescription = stringResource(Res.string.details_keywords_added)
-    Surface(
-        modifier = if (onLongClick != null) {
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .combinedClickable(
-                    role = Role.Button,
-                    onLongClickLabel = addLabel,
-                    onLongClick = onLongClick,
-                    onClick = {},
-                )
-                .semantics { contentDescription = addLabel }
-        } else {
-            Modifier
-        },
-        shape = RoundedCornerShape(8.dp),
-        color = tokens.colors.overlaySelected,
-        contentColor = tokens.colors.textPrimary,
-        border = BorderStroke(tokens.borders.thin, tokens.colors.borderStrong),
-    ) {
+    val chipContent: @Composable () -> Unit = {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -630,4 +669,47 @@ private fun KeywordPreviewChip(
             }
         }
     }
+    if (onLongClick == null) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = tokens.colors.overlaySelected,
+            contentColor = tokens.colors.textPrimary,
+            border = BorderStroke(tokens.borders.thin, tokens.colors.borderStrong),
+            content = chipContent,
+        )
+        return
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    var pressed by remember { mutableStateOf(false) }
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> pressed = true
+                is PressInteraction.Release, is PressInteraction.Cancel -> pressed = false
+                else -> Unit
+            }
+        }
+    }
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                role = Role.Button,
+                onLongClickLabel = addLabel,
+                onLongClick = {
+                    // Accessibility services invoke the action directly, without a pointer press;
+                    // only real presses need the sheet gesture guard.
+                    onLongClick(pressed)
+                },
+                onClick = {},
+            )
+            .semantics { contentDescription = addLabel },
+        shape = RoundedCornerShape(8.dp),
+        color = tokens.colors.overlaySelected,
+        contentColor = tokens.colors.textPrimary,
+        border = BorderStroke(tokens.borders.thin, tokens.colors.borderStrong),
+        content = chipContent,
+    )
 }
