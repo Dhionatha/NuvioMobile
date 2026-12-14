@@ -1033,6 +1033,7 @@
     <string name="settings_meta_unwanted_keyword_categories_limit">You can create up to %1$d categories.</string>
     <string name="settings_meta_unwanted_keyword_categories_empty">No categories yet. Add one to start grouping your unwanted keywords.</string>
     <string name="settings_meta_unwanted_keyword_categories_general">General</string>
+    <string name="settings_meta_unwanted_keyword_categories_empty_group">No categories with this indicator yet. Add one to group your keywords.</string>
     <string name="settings_meta_unwanted_keyword_category_create">New category</string>
     <string name="settings_meta_unwanted_keyword_category_edit_title">Edit category</string>
     <string name="settings_meta_unwanted_keyword_category_edit">Edit category</string>
