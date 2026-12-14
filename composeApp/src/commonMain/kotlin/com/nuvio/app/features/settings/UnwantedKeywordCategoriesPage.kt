@@ -71,8 +71,9 @@ import com.nuvio.app.features.details.MetaScreenSettingsUiState
 import com.nuvio.app.features.details.UnwantedKeywordCategory
 import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
 import com.nuvio.app.features.details.UnwantedKeywordsScope
-import com.nuvio.app.features.details.components.ParentsGuideCompatibilityIcon
 import com.nuvio.app.features.details.components.UnwantedKeywordCategoryForm
+import com.nuvio.app.features.details.components.UnwantedKeywordCategoryTabs
+import com.nuvio.app.features.details.components.kindLabelResource
 import com.nuvio.app.features.details.filterKeywordSuggestions
 import com.nuvio.app.features.details.normalizeUnwantedKeyword
 import com.nuvio.app.features.tmdb.TmdbService
@@ -85,7 +86,7 @@ import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_add
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_description
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_empty
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_empty_group
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_general
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_limit
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_summary
@@ -99,14 +100,7 @@ import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categ
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_edit_title
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_keywords
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_keywords_empty
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_description
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_inappropriate
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_inappropriate_description
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_possible
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_kind_possible_description
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_name
-import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_name_duplicate
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_name_hint
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_add_action
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_add_hint
@@ -136,9 +130,14 @@ internal fun LazyListScope.unwantedKeywordCategoriesContent(
     uiState: MetaScreenSettingsUiState,
 ) {
     item {
-        var creatingCategory by rememberSaveable { mutableStateOf(false) }
+        var creatingCategoryKind by rememberSaveable {
+            mutableStateOf<UnwantedKeywordCategoryKind?>(null)
+        }
         var editingCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
         var deletingCategoryId by rememberSaveable { mutableStateOf<String?>(null) }
+        var selectedKind by rememberSaveable {
+            mutableStateOf(UnwantedKeywordCategoryKind.INAPPROPRIATE)
+        }
         val categories = uiState.unwantedKeywordCategories
 
         SettingsSection(
@@ -191,12 +190,6 @@ internal fun LazyListScope.unwantedKeywordCategoriesContent(
                 categories.size,
                 uiState.unwantedKeywords.size,
             ),
-            actions = {
-                NuvioActionLabel(
-                    text = stringResource(Res.string.settings_meta_unwanted_keyword_categories_add),
-                    onClick = { creatingCategory = true },
-                )
-            },
         ) {
             SettingsGroup(isTablet = isTablet) {
                 Text(
@@ -213,31 +206,61 @@ internal fun LazyListScope.unwantedKeywordCategoriesContent(
             }
         }
 
-        if (categories.isEmpty()) {
-            Spacer(modifier = Modifier.height(16.dp))
-            SettingsGroup(isTablet = isTablet) {
-                Text(
-                    text = stringResource(
-                        Res.string.settings_meta_unwanted_keyword_categories_empty,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.nuvio.colors.textMuted,
-                    modifier = Modifier.padding(
-                        horizontal = if (isTablet) 20.dp else 16.dp,
-                        vertical = 14.dp,
-                    ),
-                )
-            }
-        } else {
-            categories.forEach { category ->
-                Spacer(modifier = Modifier.height(16.dp))
-                UnwantedKeywordCategoryCard(
-                    isTablet = isTablet,
-                    category = category,
-                    allKeywords = uiState.unwantedKeywords,
-                    onEdit = { editingCategoryId = category.id },
-                    onDelete = { deletingCategoryId = category.id },
-                )
+        Spacer(modifier = Modifier.height(16.dp))
+        UnwantedKeywordCategoryTabs(
+            selectedKind = selectedKind,
+            onKindSelected = { selectedKind = it },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        val kindCategories = categories.filter { it.kind == selectedKind }
+        Spacer(modifier = Modifier.height(16.dp))
+        SettingsSection(
+            title = stringResource(selectedKind.kindLabelResource),
+            isTablet = isTablet,
+            subtitle = stringResource(
+                Res.string.settings_meta_unwanted_keyword_categories_summary,
+                kindCategories.size,
+                kindCategories.sumOf { it.keywords.size },
+            ),
+            actions = {
+                if (categories.size < MaxUnwantedKeywordCategories) {
+                    NuvioActionLabel(
+                        text = stringResource(
+                            Res.string.settings_meta_unwanted_keyword_categories_add,
+                        ),
+                        onClick = { creatingCategoryKind = selectedKind },
+                    )
+                }
+            },
+        ) {
+            if (kindCategories.isEmpty()) {
+                SettingsGroup(isTablet = isTablet) {
+                    Text(
+                        text = stringResource(
+                            Res.string.settings_meta_unwanted_keyword_categories_empty_group,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.nuvio.colors.textMuted,
+                        modifier = Modifier.padding(
+                            horizontal = if (isTablet) 20.dp else 16.dp,
+                            vertical = 14.dp,
+                        ),
+                    )
+                }
+            } else {
+                kindCategories.forEachIndexed { index, category ->
+                    if (index > 0) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                    UnwantedKeywordCategoryCard(
+                        isTablet = isTablet,
+                        category = category,
+                        allKeywords = uiState.unwantedKeywords,
+                        onEdit = { editingCategoryId = category.id },
+                        onDelete = { deletingCategoryId = category.id },
+                    )
+                }
             }
         }
 
@@ -254,13 +277,17 @@ internal fun LazyListScope.unwantedKeywordCategoriesContent(
             )
         }
 
-        if (creatingCategory) {
+        val creatingKind = creatingCategoryKind
+        if (creatingKind != null) {
             UnwantedKeywordCategoryEditorDialog(
                 initial = null,
-                onDismiss = { creatingCategory = false },
+                initialKind = creatingKind,
+                onDismiss = { creatingCategoryKind = null },
                 onConfirm = { name, kind ->
-                    MetaScreenSettingsRepository.addUnwantedKeywordCategory(name, kind)
-                    creatingCategory = false
+                    if (MetaScreenSettingsRepository.addUnwantedKeywordCategory(name, kind)) {
+                        selectedKind = kind
+                    }
+                    creatingCategoryKind = null
                 },
             )
         }
@@ -271,11 +298,15 @@ internal fun LazyListScope.unwantedKeywordCategoriesContent(
                 initial = editing,
                 onDismiss = { editingCategoryId = null },
                 onConfirm = { name, kind ->
-                    MetaScreenSettingsRepository.editUnwantedKeywordCategory(
-                        editing.id,
-                        name,
-                        kind,
-                    )
+                    if (
+                        MetaScreenSettingsRepository.editUnwantedKeywordCategory(
+                            editing.id,
+                            name,
+                            kind,
+                        )
+                    ) {
+                        selectedKind = kind
+                    }
                     editingCategoryId = null
                 },
             )
@@ -308,9 +339,6 @@ private fun UnwantedKeywordCategoryCard(
     val displayName = category.name.ifBlank {
         stringResource(Res.string.settings_meta_unwanted_keyword_categories_general)
     }
-    val duplicateNameMessage = stringResource(
-        Res.string.settings_meta_unwanted_keyword_category_name_duplicate,
-    )
 
     SettingsGroup(isTablet = isTablet) {
         Row(
@@ -358,53 +386,6 @@ private fun UnwantedKeywordCategoryCard(
                 .padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UnwantedKeywordCategoryKind.entries.forEach { kind ->
-                    Chip(
-                        label = stringResource(
-                            when (kind) {
-                                UnwantedKeywordCategoryKind.INAPPROPRIATE ->
-                                    Res.string.settings_meta_unwanted_keyword_category_kind_inappropriate
-                                UnwantedKeywordCategoryKind.POSSIBLE ->
-                                    Res.string.settings_meta_unwanted_keyword_category_kind_possible
-                            },
-                        ),
-                        selected = category.kind == kind,
-                        onClick = {
-                            if (
-                                !MetaScreenSettingsRepository.setUnwantedKeywordCategoryKind(
-                                    category.id,
-                                    kind,
-                                )
-                            ) {
-                                NuvioToastController.show(duplicateNameMessage)
-                            }
-                        },
-                        leadingIcon = {
-                            ParentsGuideCompatibilityIcon(
-                                state = kind.indicator,
-                                contentDescription = null,
-                            )
-                        },
-                    )
-                }
-            }
-            Text(
-                text = stringResource(
-                    when (category.kind) {
-                        UnwantedKeywordCategoryKind.INAPPROPRIATE ->
-                            Res.string.settings_meta_unwanted_keyword_category_kind_inappropriate_description
-                        UnwantedKeywordCategoryKind.POSSIBLE ->
-                            Res.string.settings_meta_unwanted_keyword_category_kind_possible_description
-                    },
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = tokens.colors.textMuted,
-            )
-
             Text(
                 text = stringResource(
                     Res.string.settings_meta_unwanted_keyword_category_keywords,
@@ -696,12 +677,13 @@ private fun UnwantedKeywordChip(
 @Composable
 private fun UnwantedKeywordCategoryEditorDialog(
     initial: UnwantedKeywordCategory?,
+    initialKind: UnwantedKeywordCategoryKind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
     onDismiss: () -> Unit,
     onConfirm: (name: String, kind: UnwantedKeywordCategoryKind) -> Unit,
 ) {
     var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
     var kind by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.kind ?: UnwantedKeywordCategoryKind.INAPPROPRIATE)
+        mutableStateOf(initial?.kind ?: initialKind)
     }
     val duplicate = name.isNotBlank() &&
         !MetaScreenSettingsRepository.isUnwantedKeywordCategoryNameAvailable(
