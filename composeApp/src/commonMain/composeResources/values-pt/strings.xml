@@ -806,6 +806,11 @@
     <string name="settings_meta_unwanted_keyword_category_keywords">Palavras-chave (%1$d)</string>
     <string name="settings_meta_unwanted_keyword_category_keywords_empty">Ainda não há palavras-chave nesta categoria.</string>
     <string name="settings_meta_unwanted_keyword_category_add">Adicionar palavra-chave</string>
+    <string name="settings_meta_unwanted_keyword_category_add_subcategory">Adicionar subcategoria</string>
+    <string name="settings_meta_unwanted_keyword_subcategory_create">Nova subcategoria</string>
+    <string name="settings_meta_unwanted_keyword_subcategory_inside">Dentro de %1$s</string>
+    <string name="settings_meta_unwanted_keyword_category_create_failed">Não foi possível criar a categoria.</string>
+    <string name="settings_meta_unwanted_keyword_category_move_rejected">Não é possível mover essa categoria para aí.</string>
     <string name="settings_meta_unwanted_keyword_category_duplicate">Esta palavra-chave já está a ser usada.</string>
     <string name="settings_meta_episode_cards">Cartões de episódios</string>
     <string name="settings_meta_episode_cards_description">Escolhe como os episódios são apresentados na página de metadados.</string>
@@ -1232,9 +1237,11 @@
     <string name="details_keyword_filter_match">Palavra-chave encontrada: %1$s (%2$s)</string>
     <string name="details_keyword_filter_possible_match">Possível correspondência: %1$s (%2$s)</string>
     <string name="details_keyword_filter_no_match">Nenhuma palavra-chave indesejada encontrada</string>
+    <string name="details_keyword_filter_show_keywords">Mostrar palavras-chave</string>
     <string name="details_keywords_loading">A carregar palavras-chave…</string>
     <string name="details_keywords_hold_to_add">Segure uma palavra-chave para adicioná-la a uma categoria.</string>
     <string name="details_keywords_add_to_category">Adicionar “%1$s” a uma categoria</string>
+    <string name="details_keywords_add_to_current_category">Adicionar a %1$s</string>
     <string name="details_keywords_add_to_category_action">Adicionar %1$s a uma categoria</string>
     <string name="details_keywords_added">Já está nas suas palavras-chave indesejadas</string>
     <string name="details_keywords">Palavras-chave</string>

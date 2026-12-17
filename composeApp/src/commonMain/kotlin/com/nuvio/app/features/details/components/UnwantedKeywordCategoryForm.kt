@@ -38,6 +38,7 @@ internal fun UnwantedKeywordCategoryForm(
     kind: UnwantedKeywordCategoryKind,
     onKindChange: (UnwantedKeywordCategoryKind) -> Unit,
     isDuplicateName: Boolean,
+    showKind: Boolean = true,
 ) {
     val tokens = MaterialTheme.nuvio
     OutlinedTextField(
@@ -71,40 +72,43 @@ internal fun UnwantedKeywordCategoryForm(
             color = tokens.colors.danger,
         )
     }
-    Text(
-        text = stringResource(Res.string.settings_meta_unwanted_keyword_category_kind),
-        style = MaterialTheme.typography.bodyLarge,
-        color = tokens.colors.textPrimary,
-        fontWeight = FontWeight.Medium,
-    )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        UnwantedKeywordCategoryKind.entries.forEach { option ->
-            Chip(
-                label = stringResource(
-                    when (option) {
-                        UnwantedKeywordCategoryKind.INAPPROPRIATE ->
-                            Res.string.settings_meta_unwanted_keyword_category_kind_inappropriate
-                        UnwantedKeywordCategoryKind.POSSIBLE ->
-                            Res.string.settings_meta_unwanted_keyword_category_kind_possible
+    // Subcategories inherit the indicator from their root, so only roots pick one here.
+    if (showKind) {
+        Text(
+            text = stringResource(Res.string.settings_meta_unwanted_keyword_category_kind),
+            style = MaterialTheme.typography.bodyLarge,
+            color = tokens.colors.textPrimary,
+            fontWeight = FontWeight.Medium,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UnwantedKeywordCategoryKind.entries.forEach { option ->
+                Chip(
+                    label = stringResource(
+                        when (option) {
+                            UnwantedKeywordCategoryKind.INAPPROPRIATE ->
+                                Res.string.settings_meta_unwanted_keyword_category_kind_inappropriate
+                            UnwantedKeywordCategoryKind.POSSIBLE ->
+                                Res.string.settings_meta_unwanted_keyword_category_kind_possible
+                        },
+                    ),
+                    selected = kind == option,
+                    onClick = { onKindChange(option) },
+                    leadingIcon = {
+                        ParentsGuideCompatibilityIcon(
+                            state = option.indicator,
+                            contentDescription = null,
+                        )
                     },
-                ),
-                selected = kind == option,
-                onClick = { onKindChange(option) },
-                leadingIcon = {
-                    ParentsGuideCompatibilityIcon(
-                        state = option.indicator,
-                        contentDescription = null,
-                    )
-                },
-            )
+                )
+            }
         }
+        Text(
+            text = stringResource(Res.string.settings_meta_unwanted_keyword_category_kind_description),
+            style = MaterialTheme.typography.bodySmall,
+            color = tokens.colors.textMuted,
+        )
     }
-    Text(
-        text = stringResource(Res.string.settings_meta_unwanted_keyword_category_kind_description),
-        style = MaterialTheme.typography.bodySmall,
-        color = tokens.colors.textMuted,
-    )
 }
