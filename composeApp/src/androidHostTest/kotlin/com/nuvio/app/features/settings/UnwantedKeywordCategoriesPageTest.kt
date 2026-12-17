@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -104,6 +105,33 @@ class UnwantedKeywordCategoriesPageTest {
             "No categories with this indicator yet. Add one to group your keywords.",
         ).performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Add category").assertCountEquals(1)
+    }
+
+    @Test
+    fun subcategoriesRenderUnderTheirParentWithAddAndReorderActions() {
+        showPage(
+            categories = listOf(
+                UnwantedKeywordCategory(
+                    id = "violence-id",
+                    name = "Violence",
+                    kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                    children = listOf(
+                        UnwantedKeywordCategory(
+                            id = "gore-id",
+                            name = "Gore",
+                            kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                            keywords = listOf("blood"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        compose.onNodeWithText("Violence").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Gore").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("blood").assertIsDisplayed()
+        compose.onAllNodesWithContentDescription("Add subcategory").assertCountEquals(2)
+        compose.onAllNodesWithContentDescription("Reorder").assertCountEquals(2)
     }
 
     private fun showPage(categories: List<UnwantedKeywordCategory>) {

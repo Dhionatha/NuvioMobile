@@ -1096,6 +1096,11 @@
     <string name="settings_meta_unwanted_keyword_category_keywords_empty">No keywords in this category yet.</string>
     <string name="settings_meta_unwanted_keyword_category_add">Add keyword</string>
     <string name="settings_meta_unwanted_keyword_category_duplicate">This keyword is already used.</string>
+    <string name="settings_meta_unwanted_keyword_category_add_subcategory">Add subcategory</string>
+    <string name="settings_meta_unwanted_keyword_subcategory_create">New subcategory</string>
+    <string name="settings_meta_unwanted_keyword_subcategory_inside">Inside %1$s</string>
+    <string name="settings_meta_unwanted_keyword_category_create_failed">Couldn’t create the category.</string>
+    <string name="settings_meta_unwanted_keyword_category_move_rejected">That category can\'t be moved there.</string>
     <string name="settings_meta_episode_cards">Episode Cards</string>
     <string name="settings_meta_episode_cards_description">Choose how episodes are rendered on the metadata screen.</string>
     <string name="settings_meta_episode_style_horizontal">Horizontal</string>
@@ -1758,6 +1763,7 @@
     <string name="details_keywords_loading">Loading keywords…</string>
     <string name="details_keywords_hold_to_add">Hold a keyword to add it to a category.</string>
     <string name="details_keywords_add_to_category">Add “%1$s” to a category</string>
+    <string name="details_keywords_add_to_current_category">Add to %1$s</string>
     <string name="details_keywords_add_to_category_action">Add %1$s to a category</string>
     <string name="details_keywords_added">Already in your unwanted keywords</string>
     <string name="details_keywords">Keywords</string>

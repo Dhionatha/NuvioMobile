@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,9 +61,12 @@ import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.features.details.MaxUnwantedKeywordCategories
+import com.nuvio.app.features.details.MaxUnwantedKeywordCategoryDepth
+import com.nuvio.app.features.details.MaxUnwantedKeywordNodes
 import com.nuvio.app.features.details.MaxUnwantedKeywords
 import com.nuvio.app.features.details.UnwantedKeywordCategory
 import com.nuvio.app.features.details.UnwantedKeywordCategoryKind
+import com.nuvio.app.features.details.flattenUnwantedKeywordCategories
 import com.nuvio.app.features.details.normalizeUnwantedKeyword
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
@@ -75,6 +79,7 @@ import nuvio.composeapp.generated.resources.details_keyword_filter_show_keywords
 import nuvio.composeapp.generated.resources.details_keywords
 import nuvio.composeapp.generated.resources.details_keywords_add_to_category
 import nuvio.composeapp.generated.resources.details_keywords_add_to_category_action
+import nuvio.composeapp.generated.resources.details_keywords_add_to_current_category
 import nuvio.composeapp.generated.resources.details_keywords_added
 import nuvio.composeapp.generated.resources.details_keywords_empty
 import nuvio.composeapp.generated.resources.details_keywords_hold_to_add
@@ -82,6 +87,9 @@ import nuvio.composeapp.generated.resources.details_keywords_loading
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_empty_group
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_categories_general
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_create
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_create_failed
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_subcategory_create
+import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_subcategory_inside
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keyword_category_keywords
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_duplicate
 import nuvio.composeapp.generated.resources.settings_meta_unwanted_keywords_limit
@@ -96,13 +104,17 @@ import org.jetbrains.compose.resources.stringResource
 data class UnwantedKeywordSheetActions(
     val categories: List<UnwantedKeywordCategory>,
     val configuredKeywords: Set<String>,
-    val isCategoryNameAvailable: (String, UnwantedKeywordCategoryKind) -> Boolean,
-    val onAddKeyword: (categoryId: String, keyword: String) -> Boolean,
-    val onCreateCategoryWithKeyword: (
+    val isCategoryNameAvailable: (
         name: String,
         kind: UnwantedKeywordCategoryKind,
-        keyword: String,
+        parentId: String?,
     ) -> Boolean,
+    val onAddKeyword: (categoryId: String, keyword: String) -> Boolean,
+    val onCreateCategory: (
+        name: String,
+        kind: UnwantedKeywordCategoryKind,
+        parentId: String?,
+    ) -> String?,
 )
 
 /**
@@ -187,7 +199,7 @@ internal fun KeywordFilterCheckChip(
 private sealed interface KeywordSheetMode {
     data object Keywords : KeywordSheetMode
     data class PickCategory(val keyword: String) : KeywordSheetMode
-    data class CreateCategory(val keyword: String) : KeywordSheetMode
+    data class CreateCategory(val keyword: String, val parentId: String? = null) : KeywordSheetMode
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -223,6 +235,8 @@ private fun KeywordFilterKeywordsSheet(
     var pickerKind by rememberSaveable {
         mutableStateOf(UnwantedKeywordCategoryKind.INAPPROPRIATE)
     }
+    // Folder the picker is currently inside; null means the root level of the selected tab.
+    var pickerParentId by rememberSaveable { mutableStateOf<String?>(null) }
     val keywordsScrollState = rememberScrollState()
     val pickerScrollState = rememberScrollState()
     val duplicateMessage = stringResource(Res.string.settings_meta_unwanted_keywords_duplicate)
@@ -249,14 +263,33 @@ private fun KeywordFilterKeywordsSheet(
         }
     }
     LaunchedEffect(pickerKind) {
-        // Switching tabs should reveal the first category of the selected indicator.
+        // Switching tabs should reveal the first category of the selected indicator,
+        // starting again from that tab's root level.
+        pickerParentId = null
         pickerScrollState.scrollTo(0)
     }
+    LaunchedEffect(pickerParentId) {
+        pickerScrollState.scrollTo(0)
+    }
+
+    /** Back from the picker: leave the current folder, or the picker itself at the root level. */
+    fun backFromPicker() {
+        val currentParentId = pickerParentId
+        if (currentParentId == null) {
+            mode = KeywordSheetMode.Keywords
+            return
+        }
+        pickerParentId = unwantedActions?.categories
+            ?.let { flattenUnwantedKeywordCategories(it) }
+            ?.firstOrNull { it.id == currentParentId }
+            ?.parentId
+    }
+
     PlatformBackHandler(enabled = mode != KeywordSheetMode.Keywords) {
-        mode = when (val current = mode) {
-            is KeywordSheetMode.PickCategory -> KeywordSheetMode.Keywords
-            is KeywordSheetMode.CreateCategory -> KeywordSheetMode.PickCategory(current.keyword)
-            KeywordSheetMode.Keywords -> KeywordSheetMode.Keywords
+        when (val current = mode) {
+            is KeywordSheetMode.PickCategory -> backFromPicker()
+            is KeywordSheetMode.CreateCategory -> mode = KeywordSheetMode.PickCategory(current.keyword)
+            KeywordSheetMode.Keywords -> Unit
         }
     }
     val dismiss: () -> Unit = {
@@ -276,6 +309,7 @@ private fun KeywordFilterKeywordsSheet(
                 if (fromPointerPress) {
                     sheetGesturesEnabled = false
                 }
+                pickerParentId = null
                 mode = KeywordSheetMode.PickCategory(keyword)
             }
         }
@@ -332,12 +366,15 @@ private fun KeywordFilterKeywordsSheet(
                     categories = unwantedActions?.categories.orEmpty(),
                     selectedKind = pickerKind,
                     onKindSelected = { pickerKind = it },
-                    canCreateCategory = (unwantedActions?.categories?.size ?: 0) <
-                        MaxUnwantedKeywordCategories,
-                    onBack = { mode = KeywordSheetMode.Keywords },
+                    currentParentId = pickerParentId,
+                    onOpenCategory = { pickerParentId = it },
+                    onBack = ::backFromPicker,
                     onSelect = { category -> addKeywordToCategory(category, current.keyword) },
                     onCreateCategory = {
                         mode = KeywordSheetMode.CreateCategory(current.keyword)
+                    },
+                    onCreateSubcategory = { parentId ->
+                        mode = KeywordSheetMode.CreateCategory(current.keyword, parentId)
                     },
                     scrollState = pickerScrollState,
                 )
@@ -355,13 +392,24 @@ private fun KeywordFilterKeywordsSheet(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             KeywordSheetCreateCategoryContent(
-                                keyword = current.keyword,
                                 actions = actions,
                                 initialKind = pickerKind,
+                                parentId = current.parentId,
+                                parentPath = current.parentId?.let { parentId ->
+                                    flattenUnwantedKeywordCategories(actions.categories)
+                                        .firstOrNull { it.id == parentId }
+                                        ?.displayPath
+                                },
                                 onBack = {
                                     mode = KeywordSheetMode.PickCategory(current.keyword)
                                 },
-                                onCreated = { mode = KeywordSheetMode.Keywords },
+                                onCreated = { newCategoryId ->
+                                    // Land inside the new category with the keyword still pending:
+                                    // "Add to <folder>" is right there to attach it, and
+                                    // "New subcategory" can keep chaining level by level.
+                                    pickerParentId = newCategoryId
+                                    mode = KeywordSheetMode.PickCategory(current.keyword)
+                                },
                             )
                         }
                     }
@@ -478,19 +526,42 @@ private fun KeywordSheetCategoryPickerContent(
     categories: List<UnwantedKeywordCategory>,
     selectedKind: UnwantedKeywordCategoryKind,
     onKindSelected: (UnwantedKeywordCategoryKind) -> Unit,
-    canCreateCategory: Boolean,
     onBack: () -> Unit,
     onSelect: (UnwantedKeywordCategory) -> Unit,
     onCreateCategory: () -> Unit,
+    onCreateSubcategory: (parentId: String) -> Unit,
+    currentParentId: String?,
+    onOpenCategory: (categoryId: String) -> Unit,
     scrollState: ScrollState,
 ) {
     val tokens = MaterialTheme.nuvio
-    val kindCategories = categories.filter { it.kind == selectedKind }
+    val allFlatNodes = remember(categories) { flattenUnwantedKeywordCategories(categories) }
+    val totalNodeCount = allFlatNodes.size
+    val canCreateCategory = categories.size < MaxUnwantedKeywordCategories &&
+        totalNodeCount < MaxUnwantedKeywordNodes
+    // A parent that no longer exists (edited while the sheet was open) falls back to the root level.
+    val currentNode = allFlatNodes.firstOrNull { it.id == currentParentId }
+    val levelNodes = allFlatNodes.filter {
+        it.parentId == currentNode?.id && it.rootKind == selectedKind
+    }
+    val generalLabel = stringResource(
+        Res.string.settings_meta_unwanted_keyword_categories_general,
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         KeywordSheetHeader(
             title = stringResource(Res.string.details_keywords_add_to_category, keyword),
             onBack = onBack,
         )
+        if (currentNode != null) {
+            Text(
+                text = currentNode.displayPath.ifBlank { generalLabel },
+                style = MaterialTheme.typography.bodySmall,
+                color = tokens.colors.textMuted,
+                modifier = Modifier.padding(start = 40.dp, top = 2.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Spacer(modifier = Modifier.height(8.dp))
         UnwantedKeywordCategoryTabs(
             selectedKind = selectedKind,
@@ -505,7 +576,7 @@ private fun KeywordSheetCategoryPickerContent(
                 .padding(top = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (kindCategories.isEmpty()) {
+            if (currentNode == null && levelNodes.isEmpty()) {
                 Text(
                     text = stringResource(
                         Res.string.settings_meta_unwanted_keyword_categories_empty_group,
@@ -514,29 +585,54 @@ private fun KeywordSheetCategoryPickerContent(
                     color = tokens.colors.textMuted,
                 )
             } else {
-                kindCategories.forEach { category ->
-                    val displayName = category.name.ifBlank {
-                        stringResource(
-                            Res.string.settings_meta_unwanted_keyword_categories_general,
-                        )
-                    }
+                if (currentNode != null) {
                     CategoryPickerRow(
-                        title = displayName,
+                        title = stringResource(
+                            Res.string.details_keywords_add_to_current_category,
+                            currentNode.displayPath.ifBlank { generalLabel },
+                        ),
                         subtitle = stringResource(
                             Res.string.settings_meta_unwanted_keyword_category_keywords,
-                            category.keywords.size,
+                            currentNode.category.keywords.size,
                         ),
-                        onClick = { onSelect(category) },
+                        onClick = { onSelect(currentNode.category) },
+                    )
+                }
+                levelNodes.forEach { node ->
+                    // Every category is a folder: tapping it opens its level, where "Add to …"
+                    // places the keyword and "New subcategory" can create beneath it — including
+                    // when the category is currently a leaf.
+                    CategoryPickerRow(
+                        title = node.name.ifBlank { generalLabel },
+                        subtitle = stringResource(
+                            Res.string.settings_meta_unwanted_keyword_category_keywords,
+                            node.category.keywords.size,
+                        ),
+                        showChevron = true,
+                        onClick = { onOpenCategory(node.id) },
                     )
                 }
             }
-            if (canCreateCategory) {
+            if (currentNode == null) {
+                if (canCreateCategory) {
+                    CategoryPickerRow(
+                        title = stringResource(
+                            Res.string.settings_meta_unwanted_keyword_category_create,
+                        ),
+                        subtitle = null,
+                        onClick = onCreateCategory,
+                    )
+                }
+            } else if (
+                currentNode.depth < MaxUnwantedKeywordCategoryDepth &&
+                totalNodeCount < MaxUnwantedKeywordNodes
+            ) {
                 CategoryPickerRow(
                     title = stringResource(
-                        Res.string.settings_meta_unwanted_keyword_category_create,
+                        Res.string.settings_meta_unwanted_keyword_subcategory_create,
                     ),
                     subtitle = null,
-                    onClick = onCreateCategory,
+                    onClick = { onCreateSubcategory(currentNode.id) },
                 )
             }
         }
@@ -548,6 +644,7 @@ private fun CategoryPickerRow(
     title: String,
     subtitle: String?,
     onClick: () -> Unit,
+    showChevron: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
     Surface(
@@ -559,7 +656,12 @@ private fun CategoryPickerRow(
         border = BorderStroke(tokens.borders.thin, tokens.colors.borderStrong),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(
+                start = 12.dp,
+                end = 12.dp,
+                top = 10.dp,
+                bottom = 10.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -581,7 +683,11 @@ private fun CategoryPickerRow(
                 }
             }
             Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = if (showChevron) {
+                    Icons.Rounded.ChevronRight
+                } else {
+                    Icons.Rounded.Add
+                },
                 contentDescription = null,
                 tint = tokens.colors.textMuted,
                 modifier = Modifier.size(16.dp),
@@ -592,28 +698,49 @@ private fun CategoryPickerRow(
 
 @Composable
 private fun KeywordSheetCreateCategoryContent(
-    keyword: String,
     actions: UnwantedKeywordSheetActions,
     initialKind: UnwantedKeywordCategoryKind,
+    parentId: String? = null,
+    parentPath: String? = null,
     onBack: () -> Unit,
-    onCreated: () -> Unit,
+    onCreated: (newCategoryId: String) -> Unit,
 ) {
-    var name by rememberSaveable(keyword) { mutableStateOf("") }
-    var kind by rememberSaveable(keyword) { mutableStateOf(initialKind) }
+    var name by rememberSaveable(parentId) { mutableStateOf("") }
+    var kind by rememberSaveable(parentId) { mutableStateOf(initialKind) }
     val trimmedName = name.trim()
     val duplicate = trimmedName.isNotEmpty() &&
-        !actions.isCategoryNameAvailable(trimmedName, kind)
+        !actions.isCategoryNameAvailable(trimmedName, kind, parentId)
+    val createFailedMessage = stringResource(
+        Res.string.settings_meta_unwanted_keyword_category_create_failed,
+    )
 
     KeywordSheetHeader(
-        title = stringResource(Res.string.settings_meta_unwanted_keyword_category_create),
+        title = stringResource(
+            if (parentId == null) {
+                Res.string.settings_meta_unwanted_keyword_category_create
+            } else {
+                Res.string.settings_meta_unwanted_keyword_subcategory_create
+            },
+        ),
         onBack = onBack,
     )
+    if (parentId != null && !parentPath.isNullOrBlank()) {
+        Text(
+            text = stringResource(
+                Res.string.settings_meta_unwanted_keyword_subcategory_inside,
+                parentPath,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.nuvio.colors.textMuted,
+        )
+    }
     UnwantedKeywordCategoryForm(
         name = name,
         onNameChange = { name = it },
         kind = kind,
         onKindChange = { kind = it },
         isDuplicateName = duplicate,
+        showKind = parentId == null,
     )
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -625,8 +752,17 @@ private fun KeywordSheetCreateCategoryContent(
         TextButton(
             enabled = trimmedName.isNotEmpty() && !duplicate,
             onClick = {
-                if (actions.onCreateCategoryWithKeyword(trimmedName, kind, keyword)) {
-                    onCreated()
+                val newCategoryId = actions.onCreateCategory(
+                    trimmedName,
+                    kind,
+                    parentId,
+                )
+                if (newCategoryId != null) {
+                    onCreated(newCategoryId)
+                } else {
+                    // A rejection (node cap, stale parent, name race) must not look like a dead
+                    // button: say what happened and keep the form open so the input is not lost.
+                    NuvioToastController.show(createFailedMessage)
                 }
             },
         ) {
