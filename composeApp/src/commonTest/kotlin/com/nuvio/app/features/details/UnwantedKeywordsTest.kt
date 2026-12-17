@@ -236,6 +236,165 @@ class UnwantedKeywordsTest {
     }
 
     @Test
+    fun nestedCategoriesInheritTheRootKindAndDeduplicateGlobally() {
+        val normalized = normalizeUnwantedKeywordCategories(
+            listOf(
+                UnwantedKeywordCategory(
+                    id = "language",
+                    name = "Language",
+                    kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                    keywords = listOf("Words"),
+                    children = listOf(
+                        UnwantedKeywordCategory(
+                            id = "swears",
+                            name = "Swears",
+                            kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                            keywords = listOf("bunda", "Merda"),
+                        ),
+                        UnwantedKeywordCategory(
+                            id = "childish",
+                            name = "Childish",
+                            keywords = listOf("BUNDA", "burro"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val root = normalized.single()
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, root.kind)
+        assertEquals(listOf("Words"), root.keywords)
+        val swears = root.children[0]
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, swears.kind)
+        assertEquals(listOf("bunda", "Merda"), swears.keywords)
+        // The normalized duplicate in the sibling leaf is dropped; the tree stays global-unique.
+        assertEquals(listOf("burro"), root.children[1].keywords)
+        assertEquals(listOf("Words", "bunda", "Merda", "burro"), root.allKeywords)
+    }
+
+    @Test
+    fun normalizationPrunesNodesBeyondTheDepthCap() {
+        fun leaf(id: String, depth: Int): UnwantedKeywordCategory =
+            UnwantedKeywordCategory(
+                id = id,
+                children = if (depth < 6) listOf(leaf("$id-child", depth + 1)) else emptyList(),
+            )
+
+        val normalized = normalizeUnwantedKeywordCategories(listOf(leaf("root", 1)))
+
+        assertEquals(4, normalized.single().subtreeHeight)
+        assertEquals(4, normalized.allUnwantedKeywordNodes().size)
+    }
+
+    @Test
+    fun matchingReturnsTheOwningLeafWithTheRootKindAndPath() {
+        val categories = listOf(
+            UnwantedKeywordCategory(
+                id = "language",
+                name = "Language",
+                kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                keywords = listOf("swearing"),
+                children = listOf(
+                    UnwantedKeywordCategory(
+                        id = "swears",
+                        name = "Swears",
+                        keywords = listOf("bunda"),
+                    ),
+                ),
+            ),
+        )
+
+        val leafMatch = findMatchingUnwantedKeyword(listOf("Bunda"), categories)
+        assertEquals("swears", leafMatch?.categoryId)
+        assertEquals("Language › Swears", leafMatch?.categoryName)
+        assertEquals(UnwantedKeywordCategoryKind.POSSIBLE, leafMatch?.kind)
+
+        // A mixed node (own keywords plus children) still matches on its own keywords.
+        val ownMatch = findMatchingUnwantedKeyword(listOf("Swearing"), categories)
+        assertEquals("language", ownMatch?.categoryId)
+        assertEquals("Language", ownMatch?.categoryName)
+    }
+
+    @Test
+    fun dragTargetResolvesReorderReparentAndDepthLimits() {
+        val flat = flattenUnwantedKeywordCategories(
+            listOf(
+                UnwantedKeywordCategory(
+                    id = "a",
+                    name = "A",
+                    children = listOf(
+                        UnwantedKeywordCategory(id = "a1", name = "A1"),
+                        UnwantedKeywordCategory(id = "a2", name = "A2"),
+                    ),
+                ),
+                UnwantedKeywordCategory(id = "b", name = "B"),
+            ),
+        )
+
+        // Reorder within the same parent: A1 after A2 (slot 2 in [A, A2, B], depth 2).
+        val reorder = resolveUnwantedKeywordDragTarget(flat, "a1", slotIndex = 2, desiredDepth = 2)
+        assertEquals("a", reorder?.parentId)
+        assertEquals(1, reorder?.siblingIndex)
+        assertEquals(2, reorder?.depth)
+
+        // Reparent as first child of A: slot right after A (slot 1 in [A, A2, B]), depth 2.
+        val reparent = resolveUnwantedKeywordDragTarget(flat, "b", slotIndex = 1, desiredDepth = 2)
+        assertEquals("a", reparent?.parentId)
+        assertEquals(0, reparent?.siblingIndex)
+
+        // Move to the very end as a root: slot at the end, depth 1.
+        val toRoot = resolveUnwantedKeywordDragTarget(flat, "a1", slotIndex = 4, desiredDepth = 1)
+        assertEquals(null, toRoot?.parentId)
+        assertEquals(2, toRoot?.siblingIndex)
+
+        // A three-deep subtree cannot land deeper than depth 2 (deepest node would exceed 4).
+        val deepFlat = flattenUnwantedKeywordCategories(
+            listOf(
+                UnwantedKeywordCategory(
+                    id = "x",
+                    name = "X",
+                    children = listOf(
+                        UnwantedKeywordCategory(
+                            id = "x1",
+                            name = "X1",
+                            children = listOf(UnwantedKeywordCategory(id = "x2", name = "X2")),
+                        ),
+                    ),
+                ),
+                UnwantedKeywordCategory(id = "y", name = "Y"),
+            ),
+        )
+        val clamped = resolveUnwantedKeywordDragTarget(deepFlat, "x", slotIndex = 1, desiredDepth = 4)
+        assertTrue((clamped?.depth ?: 99) <= 2)
+    }
+
+    @Test
+    fun movingANodeBetweenParentsOfTheSameKindKeepsTheFingerprint() {
+        val leaf = UnwantedKeywordCategory(
+            id = "leaf",
+            name = "Leaf",
+            keywords = listOf("gore"),
+        )
+        val underA = UnwantedKeywordsSettings(
+            enabled = true,
+            categories = listOf(
+                UnwantedKeywordCategory(id = "a", name = "A", children = listOf(leaf)),
+                UnwantedKeywordCategory(id = "b", name = "B"),
+            ),
+        )
+        val underB = UnwantedKeywordsSettings(
+            enabled = true,
+            categories = listOf(
+                UnwantedKeywordCategory(id = "a", name = "A"),
+                UnwantedKeywordCategory(id = "b", name = "B", children = listOf(leaf)),
+            ),
+        )
+
+        assertEquals(underA.fingerprint, underB.fingerprint)
+        assertEquals(listOf("gore"), underA.keywords)
+    }
+
+    @Test
     fun categoryKindMapsToTheParentsGuideIndicator() {
         assertEquals(
             ParentsGuideCompatibility.IDENTIFIED,

@@ -12,6 +12,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -678,6 +679,250 @@ class MetaScreenSectionsTest {
             MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.isEmpty(),
         )
         assertTrue(MetaScreenSettingsRepository.uiState.value.unwantedKeywords.isEmpty())
+    }
+
+    @Test
+    fun nestedSubcategoriesInheritKindHoldKeywordsAndDeleteAsSubtree() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        val root = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+
+        // The kind passed for a subcategory is ignored: it inherits the root's indicator.
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "Gore",
+                kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                parentId = root.id,
+            ),
+        )
+        val violence = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        val gore = violence.children.single()
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, gore.kind)
+        assertTrue(MetaScreenSettingsRepository.addUnwantedKeywordToCategory(gore.id, "blood"))
+        assertEquals(listOf("blood"), MetaScreenSettingsRepository.uiState.value.unwantedKeywords)
+
+        // Keywords stay globally unique, even across nesting levels.
+        assertFalse(MetaScreenSettingsRepository.addUnwantedKeywordToCategory(root.id, "BLOOD"))
+        // Sibling names must stay unique under the same parent...
+        assertFalse(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "gore",
+                kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                parentId = root.id,
+            ),
+        )
+        // ...but the same subcategory name under another root is fine.
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Language",
+                UnwantedKeywordCategoryKind.POSSIBLE,
+            ),
+        )
+        val language = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+            .first { it.name == "Language" }
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                name = "Gore",
+                kind = UnwantedKeywordCategoryKind.POSSIBLE,
+                parentId = language.id,
+            ),
+        )
+
+        // Reloading from storage keeps the nesting and the global keyword list.
+        MetaScreenSettingsRepository.onProfileChanged()
+        val reloaded = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+        assertEquals(listOf("Gore"), reloaded.first { it.name == "Violence" }.children.map { it.name })
+        assertEquals(listOf("blood"), MetaScreenSettingsRepository.uiState.value.unwantedKeywords)
+
+        // Deleting a subcategory removes only its subtree.
+        val reloadedGore = reloaded.first { it.name == "Violence" }.children.single()
+        assertTrue(MetaScreenSettingsRepository.deleteUnwantedKeywordCategory(reloadedGore.id))
+        val afterDelete = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+        assertTrue(afterDelete.first { it.name == "Violence" }.children.isEmpty())
+        assertTrue(afterDelete.first { it.name == "Language" }.children.isNotEmpty())
+        assertTrue(MetaScreenSettingsRepository.uiState.value.unwantedKeywords.isEmpty())
+    }
+
+    @Test
+    fun movingCategoriesReparentsSubtreesAndRejectsInvalidTargets() {
+        MetaScreenSettingsRepository.ensureLoaded()
+        fun find(id: String): UnwantedKeywordCategory =
+            findUnwantedKeywordCategory(
+                MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories,
+                id,
+            )!!
+        fun rootNamed(name: String): UnwantedKeywordCategory =
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.first { it.name == name }
+        fun addSubcategory(parentId: String, name: String): UnwantedKeywordCategory {
+            assertTrue(
+                MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                    name = name,
+                    kind = UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                    parentId = parentId,
+                ),
+            )
+            return find(parentId).children.first { it.name == name }
+        }
+
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Violence",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Nudity",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        val gore = addSubcategory(rootNamed("Violence").id, "Gore")
+        val graphic = addSubcategory(gore.id, "Graphic")
+        assertTrue(MetaScreenSettingsRepository.addUnwantedKeywordToCategory(graphic.id, "blood"))
+
+        // Reparent Gore (with Graphic and its keyword) under Nudity, keeping the indicator.
+        assertTrue(
+            MetaScreenSettingsRepository.moveUnwantedKeywordCategory(
+                gore.id,
+                rootNamed("Nudity").id,
+                targetIndex = 0,
+            ),
+        )
+        assertTrue(rootNamed("Violence").children.isEmpty())
+        val movedGore = rootNamed("Nudity").children.single()
+        assertEquals(listOf("Graphic"), movedGore.children.map { it.name })
+        assertEquals(listOf("blood"), MetaScreenSettingsRepository.uiState.value.unwantedKeywords)
+
+        // Reorder the roots themselves.
+        assertTrue(
+            MetaScreenSettingsRepository.moveUnwantedKeywordCategory(
+                rootNamed("Nudity").id,
+                targetParentId = null,
+                targetIndex = 0,
+            ),
+        )
+        assertEquals(
+            listOf("Nudity", "Violence"),
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.map { it.name },
+        )
+
+        // A root cannot be dropped inside its own subtree.
+        val deep1 = addSubcategory(rootNamed("Violence").id, "Deep1")
+        val deep2 = addSubcategory(deep1.id, "Deep2")
+        assertFalse(
+            MetaScreenSettingsRepository.moveUnwantedKeywordCategory(
+                rootNamed("Violence").id,
+                targetParentId = deep2.id,
+                targetIndex = 0,
+            ),
+        )
+        // Depth cap: Gore's subtree is 2 deep; under Deep2 (depth 3) it would reach depth 5.
+        assertFalse(
+            MetaScreenSettingsRepository.moveUnwantedKeywordCategory(
+                gore.id,
+                targetParentId = deep2.id,
+                targetIndex = 0,
+            ),
+        )
+        // Sibling name collision: a root named Gore cannot move under Nudity (already has Gore).
+        assertTrue(
+            MetaScreenSettingsRepository.addUnwantedKeywordCategory(
+                "Gore",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            ),
+        )
+        assertFalse(
+            MetaScreenSettingsRepository.moveUnwantedKeywordCategory(
+                rootNamed("Gore").id,
+                targetParentId = rootNamed("Nudity").id,
+                targetIndex = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun storedNestedPayloadLoadsWithInheritedKinds() {
+        UnwantedKeywordsStorage.saveProfilePayload(
+            """
+            {"keywords":["blood"],
+             "categories":[{"id":"v","name":"Violence","kind":"inappropriate","keywords":[],
+               "children":[{"id":"g","name":"Gore","kind":"possible","keywords":["blood"]}]}]}
+            """.trimIndent(),
+        )
+
+        MetaScreenSettingsRepository.ensureLoaded()
+
+        val violence = MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories.single()
+        val gore = violence.children.single()
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, gore.kind)
+        assertEquals(listOf("blood"), gore.keywords)
+        assertEquals(listOf("blood"), MetaScreenSettingsRepository.uiState.value.unwantedKeywords)
+    }
+
+    @Test
+    fun creatingACategoryReturnsItAndRejectsInvalidOnesWithNull() {
+        MetaScreenSettingsRepository.ensureLoaded()
+
+        val violence = MetaScreenSettingsRepository.createUnwantedKeywordCategory(
+            "Violence",
+            UnwantedKeywordCategoryKind.INAPPROPRIATE,
+            keyword = "gore",
+        )
+        assertNotNull(violence)
+        assertEquals("Violence", violence.name)
+        assertEquals(listOf("gore"), violence.keywords)
+        assertTrue(
+            MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories
+                .any { it.id == violence.id },
+        )
+
+        // A subcategory inherits the root indicator and is returned with its parent link intact.
+        val child = MetaScreenSettingsRepository.createUnwantedKeywordCategory(
+            "Graphic",
+            UnwantedKeywordCategoryKind.POSSIBLE,
+            parentId = violence.id,
+        )
+        assertNotNull(child)
+        assertEquals(UnwantedKeywordCategoryKind.INAPPROPRIATE, child.kind)
+        assertEquals(
+            listOf("Graphic"),
+            findUnwantedKeywordCategory(
+                MetaScreenSettingsRepository.uiState.value.unwantedKeywordCategories,
+                violence.id,
+            )!!.children.map { it.name },
+        )
+
+        // The keyword can only live in one node, so reusing it in another creation is rejected.
+        // This is exactly why the picker chain stops sending it after the first category.
+        assertNull(
+            MetaScreenSettingsRepository.createUnwantedKeywordCategory(
+                "Gore Again",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                keyword = "gore",
+                parentId = violence.id,
+            ),
+        )
+
+        // Duplicate sibling name and unknown parent are rejected with null.
+        assertNull(
+            MetaScreenSettingsRepository.createUnwantedKeywordCategory(
+                "Graphic",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                parentId = violence.id,
+            ),
+        )
+        assertNull(
+            MetaScreenSettingsRepository.createUnwantedKeywordCategory(
+                "Orphan",
+                UnwantedKeywordCategoryKind.INAPPROPRIATE,
+                parentId = "missing-id",
+            ),
+        )
     }
 
     private companion object {

@@ -63,9 +63,9 @@ data class MetaScreenSettingsUiState(
     val unwantedKeywordsScope: UnwantedKeywordsScope = UnwantedKeywordsScope.Default,
     val unwantedKeywordsCheckMdbList: Boolean = false,
 ) {
-    /** Flattened keywords of every category, kept for callers that only need the spellings. */
+    /** Flattened keywords of every node, kept for callers that only need the spellings. */
     val unwantedKeywords: List<String>
-        get() = unwantedKeywordCategories.flatMap { it.keywords }
+        get() = unwantedKeywordCategories.flatMap { it.allKeywords }
 }
 
 enum class MetaScreenBackgroundMode {
@@ -178,6 +178,7 @@ private data class StoredUnwantedKeywordCategory(
     val name: String = "",
     val kind: String = "",
     val keywords: List<String> = emptyList(),
+    val children: List<StoredUnwantedKeywordCategory> = emptyList(),
 )
 
 @Serializable
@@ -328,7 +329,7 @@ object MetaScreenSettingsRepository {
                 }
             }
             val normalized = normalizeUnwantedKeywordCategories(seeded)
-            if (normalized.any { it.keywords.isNotEmpty() }) {
+            if (normalized.any { it.allKeywords.isNotEmpty() }) {
                 saveUnwantedKeywordCategories(normalized, UnwantedKeywordsScope.PROFILE)
             }
             UnwantedKeywordsStorage.saveScope(
@@ -344,7 +345,7 @@ object MetaScreenSettingsRepository {
             val migrated = normalizeUnwantedKeywordCategories(
                 listOf(UnwantedKeywordCategory.default(legacyKeywords)),
             )
-            if (migrated.any { it.keywords.isNotEmpty() }) {
+            if (migrated.any { it.allKeywords.isNotEmpty() }) {
                 saveUnwantedKeywordCategories(migrated, UnwantedKeywordsScope.GLOBAL)
             }
             return migrated
@@ -362,14 +363,18 @@ object MetaScreenSettingsRepository {
         val parsed = runCatching {
             json.decodeFromString<StoredUnwantedKeywordsPayload>(payload)
         }.getOrNull() ?: return null
-        val storedCategories = parsed.categories.mapIndexed { index, stored ->
-            UnwantedKeywordCategory(
-                id = stored.id.trim().ifEmpty { "category-${index + 1}" },
+        var fallbackIdCounter = 0
+        fun fromStored(stored: StoredUnwantedKeywordCategory): UnwantedKeywordCategory {
+            fallbackIdCounter += 1
+            return UnwantedKeywordCategory(
+                id = stored.id.trim().ifEmpty { "category-$fallbackIdCounter" },
                 name = normalizeUnwantedKeywordCategoryName(stored.name),
                 kind = UnwantedKeywordCategoryKind.fromStorageId(stored.kind),
                 keywords = normalizeUnwantedKeywordList(stored.keywords),
+                children = stored.children.map(::fromStored),
             )
         }
+        val storedCategories = parsed.categories.map(::fromStored)
         val categories = if (storedCategories.isEmpty()) {
             if (parsed.keywords.isEmpty()) emptyList()
             else listOf(UnwantedKeywordCategory.default(parsed.keywords))
@@ -390,7 +395,7 @@ object MetaScreenSettingsRepository {
         val normalizedLegacy = normalizeUnwantedKeywordList(legacyKeywords)
         if (normalizedLegacy.isEmpty()) return categories
         val present = categories
-            .flatMap { it.normalizedKeywords }
+            .flatMap { it.allNormalizedKeywords }
             .toSet()
         val missing = normalizedLegacy.filter {
             normalizeUnwantedKeyword(it) !in present
@@ -413,17 +418,20 @@ object MetaScreenSettingsRepository {
         scope: UnwantedKeywordsScope = unwantedKeywordsScope,
     ) {
         val normalized = normalizeUnwantedKeywordCategories(categories)
+
+        fun toStored(category: UnwantedKeywordCategory): StoredUnwantedKeywordCategory =
+            StoredUnwantedKeywordCategory(
+                id = category.id,
+                name = category.name,
+                kind = category.kind.storageId,
+                keywords = category.keywords,
+                children = category.children.map(::toStored),
+            )
+
         val payload = json.encodeToString(
             StoredUnwantedKeywordsPayload(
-                keywords = normalized.flatMap { it.keywords },
-                categories = normalized.map { category ->
-                    StoredUnwantedKeywordCategory(
-                        id = category.id,
-                        name = category.name,
-                        kind = category.kind.storageId,
-                        keywords = category.keywords,
-                    )
-                },
+                keywords = normalized.flatMap { it.allKeywords },
+                categories = normalized.map(::toStored),
             ),
         )
         when (scope) {
@@ -652,72 +660,133 @@ object MetaScreenSettingsRepository {
         notifyUnwantedKeywordsChanged()
     }
 
-    /** Whether another category can be created under [MaxUnwantedKeywordCategories]. */
+    /** Whether another root category can be created under [MaxUnwantedKeywordCategories]. */
     fun canAddUnwantedKeywordCategory(): Boolean {
         ensureLoaded()
-        return unwantedKeywordCategories.size < MaxUnwantedKeywordCategories
+        return unwantedKeywordCategories.size < MaxUnwantedKeywordCategories &&
+            countUnwantedKeywordNodes(unwantedKeywordCategories) < MaxUnwantedKeywordNodes
+    }
+
+    /** Whether another node (root or subcategory) can be created under the node/depth caps. */
+    fun canAddUnwantedKeywordSubcategory(parentId: String): Boolean {
+        ensureLoaded()
+        if (countUnwantedKeywordNodes(unwantedKeywordCategories) >= MaxUnwantedKeywordNodes) {
+            return false
+        }
+        val depth = findUnwantedKeywordCategoryDepth(unwantedKeywordCategories, parentId) ?: return false
+        return depth < MaxUnwantedKeywordCategoryDepth
     }
 
     /**
-     * Whether [name] is non-blank and unused with [kind] by another category.
+     * Whether [name] is non-blank and unused among the siblings it would sit beside.
      *
-     * Names may repeat as long as the content indicator differs; two categories with the same
-     * name and the same indicator would be indistinguishable in the category picker.
+     * Root names may repeat as long as the content indicator differs; subcategory names only
+     * have to be unique under their own parent ([parentId]), because the picker shows the full
+     * path. Two siblings sharing a name would be indistinguishable.
      */
     fun isUnwantedKeywordCategoryNameAvailable(
         name: String,
         kind: UnwantedKeywordCategoryKind,
         excludingId: String? = null,
+        parentId: String? = null,
     ): Boolean {
         ensureLoaded()
         val normalized = normalizeUnwantedKeywordCategoryName(name).lowercase()
         if (normalized.isEmpty()) return false
-        return unwantedKeywordCategories.none { category ->
+        val siblings = if (parentId == null) {
+            unwantedKeywordCategories.filter { it.kind == kind }
+        } else {
+            findUnwantedKeywordCategory(unwantedKeywordCategories, parentId)?.children ?: return false
+        }
+        return siblings.none { category ->
             category.id != excludingId &&
-                category.kind == kind &&
                 normalizeUnwantedKeywordCategoryName(category.name).lowercase() == normalized
         }
     }
 
-    /** Whether [keyword] is non-blank, under the global cap and not used by any category. */
+    /** Whether [keyword] is non-blank, under the global cap and not used by any node. */
     fun canAddUnwantedKeyword(keyword: String): Boolean {
         ensureLoaded()
-        if (unwantedKeywordCategories.sumOf { it.keywords.size } >= MaxUnwantedKeywords) return false
+        if (unwantedKeywordCategories.sumOf { it.allKeywords.size } >= MaxUnwantedKeywords) return false
         val normalized = normalizeUnwantedKeyword(keyword)
         if (normalized.isEmpty()) return false
-        return unwantedKeywordCategories.none { category ->
+        return unwantedKeywordCategories.allUnwantedKeywordNodes().none { category ->
             normalized in category.normalizedKeywords
         }
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     fun addUnwantedKeywordCategory(
         name: String,
         kind: UnwantedKeywordCategoryKind,
         keyword: String? = null,
-    ): Boolean {
+        parentId: String? = null,
+    ): Boolean = createUnwantedKeywordCategory(name, kind, keyword, parentId) != null
+
+    /**
+     * Creates a category (optionally under [parentId], optionally carrying [keyword]) and returns
+     * it, or `null` when validation rejects it. Callers that chain into the new category — like
+     * the details picker opening the new folder right away — use the returned id.
+     */
+    @OptIn(ExperimentalUuidApi::class)
+    fun createUnwantedKeywordCategory(
+        name: String,
+        kind: UnwantedKeywordCategoryKind,
+        keyword: String? = null,
+        parentId: String? = null,
+    ): UnwantedKeywordCategory? {
         ensureLoaded()
-        if (!canAddUnwantedKeywordCategory()) return false
-        if (!isUnwantedKeywordCategoryNameAvailable(name, kind)) return false
+        val parent = if (parentId == null) {
+            null
+        } else {
+            findUnwantedKeywordCategory(unwantedKeywordCategories, parentId) ?: return null
+        }
+        if (parent == null) {
+            if (!canAddUnwantedKeywordCategory()) return null
+        } else if (!canAddUnwantedKeywordSubcategory(parent.id)) {
+            return null
+        }
+        // Subcategories inherit the indicator (kind) of their root ancestor.
+        val effectiveKind = parent?.kind ?: kind
+        if (!isUnwantedKeywordCategoryNameAvailable(name, effectiveKind, parentId = parentId)) {
+            return null
+        }
         val displayKeyword = keyword?.let { raw ->
             normalizeUnwantedKeywordList(listOf(raw)).firstOrNull()
         }
-        if (keyword != null && displayKeyword == null) return false
-        if (displayKeyword != null && !canAddUnwantedKeyword(displayKeyword)) return false
+        if (keyword != null && displayKeyword == null) return null
+        if (displayKeyword != null && !canAddUnwantedKeyword(displayKeyword)) return null
         val category = UnwantedKeywordCategory(
             id = Uuid.random().toString(),
             name = normalizeUnwantedKeywordCategoryName(name),
-            kind = kind,
+            kind = effectiveKind,
             keywords = listOfNotNull(displayKeyword),
         )
-        commitUnwantedKeywordCategories(unwantedKeywordCategories + category)
-        return true
+        val updated = if (parent == null) {
+            unwantedKeywordCategories + category
+        } else {
+            insertUnwantedKeywordCategory(
+                unwantedKeywordCategories,
+                parent.id,
+                parent.children.size,
+                category,
+            )
+        }
+        commitUnwantedKeywordCategories(updated)
+        return category
     }
 
     fun renameUnwantedKeywordCategory(categoryId: String, name: String): Boolean {
         ensureLoaded()
-        val category = unwantedKeywordCategories.firstOrNull { it.id == categoryId } ?: return false
-        if (!isUnwantedKeywordCategoryNameAvailable(name, category.kind, excludingId = categoryId)) {
+        val category = findUnwantedKeywordCategory(unwantedKeywordCategories, categoryId) ?: return false
+        val parentId = findUnwantedKeywordCategoryParentId(unwantedKeywordCategories, categoryId)
+        if (
+            !isUnwantedKeywordCategoryNameAvailable(
+                name,
+                category.kind,
+                excludingId = categoryId,
+                parentId = parentId,
+            )
+        ) {
             return false
         }
         return updateUnwantedKeywordCategory(categoryId) { current ->
@@ -729,7 +798,8 @@ object MetaScreenSettingsRepository {
      * Renames and re-kinds a category in one step.
      *
      * The editor changes both fields at once, so validating the final name/kind pair atomically
-     * avoids a transient conflict between the old and new values.
+     * avoids a transient conflict between the old and new values. Only roots carry a kind:
+     * editing a subcategory keeps the kind inherited from its root and ignores [kind].
      */
     fun editUnwantedKeywordCategory(
         categoryId: String,
@@ -737,14 +807,23 @@ object MetaScreenSettingsRepository {
         kind: UnwantedKeywordCategoryKind,
     ): Boolean {
         ensureLoaded()
-        if (unwantedKeywordCategories.none { it.id == categoryId }) return false
-        if (!isUnwantedKeywordCategoryNameAvailable(name, kind, excludingId = categoryId)) {
+        val category = findUnwantedKeywordCategory(unwantedKeywordCategories, categoryId) ?: return false
+        val parentId = findUnwantedKeywordCategoryParentId(unwantedKeywordCategories, categoryId)
+        val effectiveKind = if (parentId == null) kind else category.kind
+        if (
+            !isUnwantedKeywordCategoryNameAvailable(
+                name,
+                effectiveKind,
+                excludingId = categoryId,
+                parentId = parentId,
+            )
+        ) {
             return false
         }
-        return updateUnwantedKeywordCategory(categoryId) { category ->
-            category.copy(
+        return updateUnwantedKeywordCategory(categoryId) { current ->
+            current.copy(
                 name = normalizeUnwantedKeywordCategoryName(name),
-                kind = kind,
+                kind = effectiveKind,
             )
         }
     }
@@ -754,7 +833,11 @@ object MetaScreenSettingsRepository {
         kind: UnwantedKeywordCategoryKind,
     ): Boolean {
         ensureLoaded()
-        val category = unwantedKeywordCategories.firstOrNull { it.id == categoryId } ?: return false
+        val category = findUnwantedKeywordCategory(unwantedKeywordCategories, categoryId) ?: return false
+        // Only roots carry a kind; subcategories inherit it from their root.
+        if (findUnwantedKeywordCategoryParentId(unwantedKeywordCategories, categoryId) != null) {
+            return false
+        }
         // The migrated default category has a blank name; a blank name cannot collide with another
         // creatable category, so only named categories need the pair check.
         val hasName = normalizeUnwantedKeywordCategoryName(category.name).isNotEmpty()
@@ -769,13 +852,65 @@ object MetaScreenSettingsRepository {
         }
     }
 
+    /** Deletes a node and its whole subtree. */
     fun deleteUnwantedKeywordCategory(categoryId: String): Boolean {
         ensureLoaded()
-        if (unwantedKeywordCategories.none { it.id == categoryId }) return false
+        if (findUnwantedKeywordCategory(unwantedKeywordCategories, categoryId) == null) return false
         commitUnwantedKeywordCategories(
-            unwantedKeywordCategories.filterNot { it.id == categoryId },
+            removeUnwantedKeywordCategory(unwantedKeywordCategories, categoryId),
         )
         return true
+    }
+
+    /**
+     * Moves a node (with its subtree) to [targetIndex] among the children of [targetParentId],
+     * or among the roots when it is `null`.
+     *
+     * Rejected (returns `false`) when the target is the node itself or inside its subtree, when
+     * the move would exceed the depth cap, or when a future sibling already uses the node's
+     * name. Moving between roots of the same indicator keeps the inherited kind; the drag UI
+     * only ever offers targets from the same indicator tab, so the kind can never change here.
+     */
+    fun moveUnwantedKeywordCategory(
+        categoryId: String,
+        targetParentId: String?,
+        targetIndex: Int,
+    ): Boolean {
+        ensureLoaded()
+        val node = findUnwantedKeywordCategory(unwantedKeywordCategories, categoryId) ?: return false
+        if (targetParentId == categoryId) return false
+        val subtreeIds = unwantedKeywordSubtreeIds(node)
+        if (targetParentId != null && targetParentId in subtreeIds) return false
+
+        val targetSiblings = if (targetParentId == null) {
+            unwantedKeywordCategories
+        } else {
+            val parent = findUnwantedKeywordCategory(unwantedKeywordCategories, targetParentId)
+                ?: return false
+            val parentDepth = findUnwantedKeywordCategoryDepth(
+                unwantedKeywordCategories,
+                targetParentId,
+            ) ?: return false
+            if (parentDepth + node.subtreeHeight > MaxUnwantedKeywordCategoryDepth) return false
+            parent.children
+        }
+        val nodeName = normalizeUnwantedKeywordCategoryName(node.name).lowercase()
+        if (
+            nodeName.isNotEmpty() &&
+            targetSiblings.any { sibling ->
+                sibling.id != categoryId &&
+                    normalizeUnwantedKeywordCategoryName(sibling.name).lowercase() == nodeName
+            }
+        ) {
+            return false
+        }
+
+        val previous = unwantedKeywordCategories
+        val withoutNode = removeUnwantedKeywordCategory(unwantedKeywordCategories, categoryId)
+        commitUnwantedKeywordCategories(
+            insertUnwantedKeywordCategory(withoutNode, targetParentId, targetIndex, node),
+        )
+        return unwantedKeywordCategories != previous
     }
 
     fun addUnwantedKeywordToCategory(categoryId: String, keyword: String): Boolean {
@@ -814,27 +949,30 @@ object MetaScreenSettingsRepository {
         addUnwantedKeywordToCategory(target.id, keyword)
     }
 
-    /** Removes [keyword] from every category; normalized duplicates are rejected elsewhere. */
+    /** Removes [keyword] from every node; normalized duplicates are rejected elsewhere. */
     fun removeUnwantedKeyword(keyword: String) {
         ensureLoaded()
         val normalized = normalizeUnwantedKeyword(keyword)
         if (normalized.isEmpty()) return
-        val updated = unwantedKeywordCategories.map { category ->
-            category.copy(
-                keywords = category.keywords.filterNot {
-                    normalizeUnwantedKeyword(it) == normalized
-                },
-            )
-        }
-        commitUnwantedKeywordCategories(updated)
+        commitUnwantedKeywordCategories(
+            mapUnwantedKeywordCategories(unwantedKeywordCategories) { category ->
+                category.copy(
+                    keywords = category.keywords.filterNot {
+                        normalizeUnwantedKeyword(it) == normalized
+                    },
+                )
+            },
+        )
     }
 
-    /** Removes every keyword but keeps the user's categories. */
+    /** Removes every keyword but keeps the user's categories and their nesting. */
     fun clearUnwantedKeywords() {
         ensureLoaded()
-        if (unwantedKeywordCategories.all { it.keywords.isEmpty() }) return
+        if (unwantedKeywordCategories.allUnwantedKeywordNodes().all { it.keywords.isEmpty() }) return
         commitUnwantedKeywordCategories(
-            unwantedKeywordCategories.map { it.copy(keywords = emptyList()) },
+            mapUnwantedKeywordCategories(unwantedKeywordCategories) { category ->
+                category.copy(keywords = emptyList())
+            },
         )
     }
 
@@ -842,13 +980,76 @@ object MetaScreenSettingsRepository {
         categoryId: String,
         transform: (UnwantedKeywordCategory) -> UnwantedKeywordCategory,
     ): Boolean {
-        val updated = unwantedKeywordCategories.map { category ->
-            if (category.id == categoryId) transform(category) else category
-        }
         val previous = unwantedKeywordCategories
+        val updated = mapUnwantedKeywordCategory(unwantedKeywordCategories, categoryId, transform)
         commitUnwantedKeywordCategories(updated)
         return unwantedKeywordCategories != previous
     }
+
+    /** Applies [transform] to the node with [categoryId] wherever it sits in the tree. */
+    private fun mapUnwantedKeywordCategory(
+        categories: List<UnwantedKeywordCategory>,
+        categoryId: String,
+        transform: (UnwantedKeywordCategory) -> UnwantedKeywordCategory,
+    ): List<UnwantedKeywordCategory> = categories.map { category ->
+        if (category.id == categoryId) {
+            transform(category)
+        } else {
+            category.copy(children = mapUnwantedKeywordCategory(category.children, categoryId, transform))
+        }
+    }
+
+    /** Applies [transform] to every node of the tree. */
+    private fun mapUnwantedKeywordCategories(
+        categories: List<UnwantedKeywordCategory>,
+        transform: (UnwantedKeywordCategory) -> UnwantedKeywordCategory,
+    ): List<UnwantedKeywordCategory> = categories.map { category ->
+        transform(category).copy(
+            children = mapUnwantedKeywordCategories(category.children, transform),
+        )
+    }
+
+    /** Inserts [node] at [targetIndex] under [parentId] (`null` inserts among the roots). */
+    private fun insertUnwantedKeywordCategory(
+        categories: List<UnwantedKeywordCategory>,
+        parentId: String?,
+        targetIndex: Int,
+        node: UnwantedKeywordCategory,
+    ): List<UnwantedKeywordCategory> {
+        if (parentId == null) {
+            val roots = categories.toMutableList()
+            roots.add(targetIndex.coerceIn(0, roots.size), node)
+            return roots
+        }
+        return categories.map { category ->
+            if (category.id == parentId) {
+                val children = category.children.toMutableList()
+                children.add(targetIndex.coerceIn(0, children.size), node)
+                category.copy(children = children)
+            } else {
+                category.copy(
+                    children = insertUnwantedKeywordCategory(
+                        category.children,
+                        parentId,
+                        targetIndex,
+                        node,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Removes the node with [categoryId] and its subtree from wherever it sits. */
+    private fun removeUnwantedKeywordCategory(
+        categories: List<UnwantedKeywordCategory>,
+        categoryId: String,
+    ): List<UnwantedKeywordCategory> = categories
+        .filterNot { it.id == categoryId }
+        .map { category ->
+            category.copy(
+                children = removeUnwantedKeywordCategory(category.children, categoryId),
+            )
+        }
 
     private fun commitUnwantedKeywordCategories(categories: List<UnwantedKeywordCategory>) {
         val normalized = normalizeUnwantedKeywordCategories(categories)
