@@ -150,6 +150,7 @@ fun NuvioPosterZoomActionOverlay(
     title: String,
     subtitle: String?,
     isWatched: Boolean = false,
+    isInLibrary: Boolean = false,
     blurred: Boolean = false,
     depthSurface: NuvioCardDepthSurface = NuvioCardDepthSurface.Posters,
     anchor: PosterZoomAnchor?,
@@ -471,6 +472,7 @@ fun NuvioPosterZoomActionOverlay(
                         }
                         NuvioPosterWatchedOverlay(
                             isWatched = isWatched,
+                            isInLibrary = isInLibrary,
                             modifier = Modifier.graphicsLayer {
                                 val slot = slotBounds
                                 if (slot != null && slot.width > 0f) {
