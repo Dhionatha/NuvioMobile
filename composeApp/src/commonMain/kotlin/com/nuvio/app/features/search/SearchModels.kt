@@ -1,6 +1,9 @@
 package com.nuvio.app.features.search
 
 import com.nuvio.app.features.catalog.CatalogTarget
+import com.nuvio.app.features.collection.StreamingOfferFilter
+import com.nuvio.app.features.settings.StreamingServicesLayout
+import com.nuvio.app.features.details.MetaWatchProvider
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.HomeCatalogSection
 
@@ -23,7 +26,15 @@ enum class DiscoverEmptyStateReason {
     NoDiscoverCatalogs,
     NoResults,
     RequestFailed,
+    StreamingFilterNoResults,
 }
+
+/** Progress of a provider offer-classification derivation run. */
+data class ProviderClassificationProgress(
+    val done: Int,
+    val total: Int,
+    val running: Boolean,
+)
 
 data class DiscoverCatalogOption(
     val key: String,
@@ -50,12 +61,25 @@ data class DiscoverUiState(
     val consecutiveDuplicatePages: Int = 0,
     val emptyStateReason: DiscoverEmptyStateReason? = null,
     val errorMessage: String? = null,
+    val selectedStreamingProviders: Set<Int> = emptySet(),
+    val myStreamingProviders: Set<Int> = emptySet(),
+    val streamingProviderOptions: List<MetaWatchProvider> = emptyList(),
+    val streamingProvidersAvailable: Boolean = false,
+    val streamingOfferFilter: StreamingOfferFilter = StreamingOfferFilter.ALL,
+    val classifiedSubscriptionProviders: Set<Int> = emptySet(),
+    val classifiedFreeProviders: Set<Int> = emptySet(),
+    val classifiedRentBuyProviders: Set<Int> = emptySet(),
+    val streamingServicesEnabled: Boolean = true,
+    val streamingServicesLayout: StreamingServicesLayout = StreamingServicesLayout.SHEET,
+    val typeStreamingProviderIds: Set<Int> = emptySet(),
+    val tmdbGenreOptions: List<String> = emptyList(),
+    val isTmdbDiscoverActive: Boolean = false,
 ) {
     val selectedCatalog: DiscoverCatalogOption?
         get() = catalogOptions.firstOrNull { it.key == selectedCatalogKey }
 
     val genreOptions: List<String>
-        get() = selectedCatalog?.genreOptions.orEmpty()
+        get() = if (isTmdbDiscoverActive) tmdbGenreOptions else selectedCatalog?.genreOptions.orEmpty()
 
     val canLoadMore: Boolean
         get() = nextSkip != null

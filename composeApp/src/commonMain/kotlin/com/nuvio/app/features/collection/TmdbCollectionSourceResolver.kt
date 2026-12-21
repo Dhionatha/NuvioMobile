@@ -3,14 +3,28 @@ package com.nuvio.app.features.collection
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
 import com.nuvio.app.features.catalog.CatalogPage
+import com.nuvio.app.features.details.MetaWatchProvider
+import com.nuvio.app.features.details.WatchProviderAccessType
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.TmdbWatchProvidersResponse
 import com.nuvio.app.features.tmdb.buildTmdbUrl
+import com.nuvio.app.features.tmdb.buildWatchProviders
 import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
+import com.nuvio.app.features.tmdb.preferredWatchProviderRegion
+import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -32,6 +46,8 @@ import kotlin.math.roundToInt
 object TmdbCollectionSourceResolver {
     private val log = Logger.withTag("TmdbCollectionSource")
     private val json = Json { ignoreUnknownKeys = true }
+    private val streamingGenreIdCache = mutableMapOf<String, Map<Int, String>>()
+    private val tmdbFetchGate = Semaphore(3)
 
     suspend fun resolve(source: CollectionSource, page: Int = 1): CatalogPage = withContext(Dispatchers.Default) {
         val settings = TmdbSettingsRepository.snapshot()
@@ -276,6 +292,22 @@ object TmdbCollectionSourceResolver {
             TmdbCollectionMediaType.MOVIE -> "discover/movie"
             TmdbCollectionMediaType.TV -> "discover/tv"
         }
+        return fetchDiscoverPage(
+            endpoint = endpoint,
+            apiKey = apiKey,
+            query = query,
+            mediaType = mediaType,
+            page = page,
+        )
+    }
+
+    private suspend fun fetchDiscoverPage(
+        endpoint: String,
+        apiKey: String,
+        query: Map<String, String>,
+        mediaType: TmdbCollectionMediaType,
+        page: Int,
+    ): CatalogPage {
         val body = fetch<TmdbDiscoverResponse>(
             endpoint = endpoint,
             apiKey = apiKey,
@@ -289,6 +321,195 @@ object TmdbCollectionSourceResolver {
             rawItemCount = items.size,
             nextSkip = if ((body.page ?: page) < (body.totalPages ?: page) && items.isNotEmpty()) page + 1 else null,
         )
+    }
+
+    /**
+     * TMDB-native discover filtered by streaming services and offer type, used by the Discover
+     * streaming filter. Filtering runs server-side (`with_watch_providers` OR semantics), so
+     * pagination is exact and complete. An empty [providerIds] means every provider in the
+     * region (the query then carries only the monetization types plus `watch_region`).
+     * [genreName] is a localized TMDB genre name; when it does not match the TMDB genre list,
+     * the genre filter is dropped.
+     */
+    suspend fun resolveStreamingDiscover(
+        mediaType: TmdbCollectionMediaType,
+        providerIds: Set<Int>,
+        offerFilter: StreamingOfferFilter,
+        genreName: String?,
+        page: Int,
+    ): CatalogPage = withContext(Dispatchers.Default) {
+        val settings = TmdbSettingsRepository.snapshot()
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        val language = normalizeTmdbLanguage(settings.language)
+        val region = preferredWatchProviderRegion(language)
+        val genreIds = streamingGenreIds(mediaType, language, genreName)
+        val source = CollectionSource(
+            provider = "tmdb",
+            tmdbSourceType = TmdbCollectionSourceType.DISCOVER.name,
+            mediaType = mediaType.name,
+            sortBy = TmdbCollectionSort.POPULAR_DESC.value,
+        )
+        val filters = TmdbCollectionFilters(
+            withGenres = genreIds,
+            watchRegion = region,
+            withWatchProviders = providerIds.takeIf { it.isNotEmpty() }
+                ?.sorted()
+                ?.joinToString("|"),
+        )
+        val query = buildDiscoverQuery(
+            source = source,
+            sourceType = TmdbCollectionSourceType.DISCOVER,
+            mediaType = mediaType,
+            language = language,
+            page = page,
+            filters = filters,
+        ).toMutableMap()
+        // buildDiscoverQuery only adds monetization types/region when providers are present;
+        // the streaming discover always carries both, scoped by the selected offer facet.
+        query["with_watch_monetization_types"] = streamingMonetizationTypes(offerFilter)
+        query["watch_region"] = region
+        val endpoint = when (mediaType) {
+            TmdbCollectionMediaType.MOVIE -> "discover/movie"
+            TmdbCollectionMediaType.TV -> "discover/tv"
+        }
+        fetchDiscoverPage(
+            endpoint = endpoint,
+            apiKey = apiKey,
+            query = query,
+            mediaType = mediaType,
+            page = page,
+        )
+    }
+
+    /**
+     * Derives which providers offer each acquisition type in [region] by existence probes:
+     * for every provider, TMDB discover is queried per monetization group and a positive
+     * `total_results` proves the provider offers that type there. [onProgress] reports
+     * completed providers; [onPartial] receives snapshots every [CLASSIFICATION_PERSIST_EVERY]
+     * providers so partial progress can be persisted.
+     */
+    suspend fun deriveProviderOfferClassification(
+        mediaType: TmdbCollectionMediaType,
+        region: String,
+        providerIds: List<Int>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+        onPartial: (ProviderOfferClassification) -> Unit = {},
+    ): ProviderOfferClassification = withContext(Dispatchers.Default) {
+        val apiKey = TmdbSettingsRepository.effectiveApiKey()
+        val language = normalizeTmdbLanguage(TmdbSettingsRepository.snapshot().language)
+        val gate = Semaphore(6)
+        val lock = SynchronizedObject()
+        val subscriptionIds = mutableSetOf<Int>()
+        val freeIds = mutableSetOf<Int>()
+        val rentBuyIds = mutableSetOf<Int>()
+        var done = 0
+        val todayEpochDay = isoEpochDays(CurrentDateProvider.todayIsoDate()) ?: 0L
+
+        fun snapshot(completed: Boolean) = ProviderOfferClassification(
+            region = region,
+            mediaType = mediaType.value,
+            subscriptionIds = synchronized(lock) { subscriptionIds.toSet() },
+            freeIds = synchronized(lock) { freeIds.toSet() },
+            rentBuyIds = synchronized(lock) { rentBuyIds.toSet() },
+            completed = completed,
+            lastEpochDay = todayEpochDay,
+        )
+
+        coroutineScope {
+            providerIds.map { providerId ->
+                async {
+                    gate.withPermit {
+                        if (probeProviderOffer(apiKey, language, mediaType, region, providerId, "flatrate")) {
+                            synchronized(lock) { subscriptionIds += providerId }
+                        }
+                        if (probeProviderOffer(apiKey, language, mediaType, region, providerId, "free|ads")) {
+                            synchronized(lock) { freeIds += providerId }
+                        }
+                        if (probeProviderOffer(apiKey, language, mediaType, region, providerId, "rent|buy")) {
+                            synchronized(lock) { rentBuyIds += providerId }
+                        }
+                    }
+                    val completedCount = synchronized(lock) {
+                        done += 1
+                        done
+                    }
+                    onProgress(completedCount, providerIds.size)
+                    if (completedCount % CLASSIFICATION_PERSIST_EVERY == 0) {
+                        onPartial(snapshot(completed = false))
+                    }
+                }
+            }.awaitAll()
+        }
+        snapshot(completed = true)
+    }
+
+    /**
+     * Existence probe: discover must return titles for this provider+type in the region AND
+     * at least one returned item's own provider buckets must list the provider under the
+     * requested monetization types. The item-level check guards against TMDB ignoring the
+     * monetization parameter, which would otherwise classify every provider into every type.
+     */
+    private suspend fun probeProviderOffer(
+        apiKey: String,
+        language: String,
+        mediaType: TmdbCollectionMediaType,
+        region: String,
+        providerId: Int,
+        monetizationTypes: String,
+    ): Boolean {
+        val body = fetch<TmdbDiscoverResponse>(
+            endpoint = "discover/${mediaType.value}",
+            apiKey = apiKey,
+            query = mapOf(
+                "language" to language,
+                "page" to "1",
+                "with_watch_providers" to providerId.toString(),
+                "watch_region" to region,
+                "with_watch_monetization_types" to monetizationTypes,
+            ),
+        ) ?: return false
+        if ((body.totalResults ?: 0) <= 0) return false
+        val wantedTypes = offerTypesForProbeGroup(monetizationTypes)
+        val itemIds = body.results.orEmpty().map { item -> item.id }.filter { it > 0 }.take(5)
+        if (itemIds.isEmpty()) return false
+        for (itemId in itemIds) {
+            val itemProviders = fetchItemWatchProviders(apiKey, mediaType, region, itemId) ?: continue
+            if (providerOffersAnyType(itemProviders, providerId, wantedTypes)) return true
+        }
+        log.w {
+            "TMDB probe mismatch provider=$providerId type=$mediaType monetization=$monetizationTypes " +
+                "total=${body.totalResults} but no sampled item lists the bucket"
+        }
+        return false
+    }
+
+    private suspend fun fetchItemWatchProviders(
+        apiKey: String,
+        mediaType: TmdbCollectionMediaType,
+        region: String,
+        itemId: Int,
+    ): List<MetaWatchProvider>? {
+        val response = fetch<TmdbWatchProvidersResponse>(
+            endpoint = "${mediaType.value}/$itemId/watch/providers",
+            apiKey = apiKey,
+            query = mapOf("watch_region" to region),
+        ) ?: return null
+        val regional = response.results?.get(region) ?: return emptyList()
+        return buildWatchProviders(regional)
+    }
+
+    private suspend fun streamingGenreIds(
+        mediaType: TmdbCollectionMediaType,
+        language: String,
+        genreName: String?,
+    ): String? = genreName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
+        val cacheKey = "${mediaType.value}:$language"
+        val genresById = streamingGenreIdCache.getOrPut(cacheKey) { genres(mediaType) }
+        tmdbGenreIdForName(genresById, name).also { genreId ->
+            if (genreId == null) {
+                log.w { "Streaming discover genre not found on TMDB: $name" }
+            }
+        }
     }
 
     internal fun buildDiscoverQuery(
@@ -350,8 +571,17 @@ object TmdbCollectionSourceResolver {
         query: Map<String, String> = emptyMap(),
     ): T? {
         val url = buildTmdbUrl(endpoint = endpoint, apiKey = apiKey, query = query)
+        // httpGetText is a blocking OkHttp execute() with 60s socket timeouts; bound the
+        // coroutine wait so a stalled TMDB response settles as a failure instead of hanging,
+        // and cap concurrent blocking calls so derivation cannot starve IO threads.
+        val text = runCatching {
+            tmdbFetchGate.withPermit {
+                withTimeoutOrNull(TMDB_FETCH_TIMEOUT_MS) { httpGetText(url) }
+            }
+        }.onFailure { error -> log.w(error) { "TMDB source request failed for $endpoint" } }
+            .getOrNull() ?: return null
         return runCatching {
-            json.decodeFromString<T>(httpGetText(url))
+            json.decodeFromString<T>(text)
         }.onFailure { error ->
             log.w(error) { "TMDB source request failed for $endpoint" }
         }.getOrNull()
@@ -534,6 +764,54 @@ object TmdbCollectionSourceResolver {
         }
 }
 
+private const val TMDB_FETCH_TIMEOUT_MS = 25_000L
+private const val CLASSIFICATION_PERSIST_EVERY = 25
+
+/** Whether [providers] lists [providerId] under any of the [wantedTypes] offer buckets. */
+internal fun providerOffersAnyType(
+    providers: List<MetaWatchProvider>,
+    providerId: Int,
+    wantedTypes: Set<WatchProviderAccessType>,
+): Boolean =
+    providers.any { provider ->
+        provider.id == providerId && provider.accessTypes.any { accessType -> accessType in wantedTypes }
+    }
+
+private fun offerTypesForProbeGroup(monetizationTypes: String): Set<WatchProviderAccessType> =
+    when (monetizationTypes) {
+        "flatrate" -> setOf(WatchProviderAccessType.SUBSCRIPTION)
+        "free|ads" -> setOf(WatchProviderAccessType.FREE, WatchProviderAccessType.ADS)
+        else -> setOf(WatchProviderAccessType.RENT, WatchProviderAccessType.BUY)
+    }
+
+/** Case-insensitive lookup of a TMDB genre name in an ID→name genre list. */
+internal fun tmdbGenreIdForName(genresById: Map<Int, String>, name: String): String? {
+    val normalizedName = name.trim().lowercase()
+    if (normalizedName.isEmpty()) return null
+    return genresById.entries
+        .firstOrNull { (_, genreLabel) -> genreLabel.trim().lowercase() == normalizedName }
+        ?.key
+        ?.toString()
+}
+
+/** Epoch days for an ISO `yyyy-MM-dd` date; null when the input is not a valid date. */
+internal fun isoEpochDays(isoDate: String): Long? {
+    val parts = isoDate.split('-')
+    if (parts.size != 3) return null
+    val year = parts[0].toIntOrNull() ?: return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    if (month !in 1..12 || day !in 1..31) return null
+
+    val yearAdjusted = if (month <= 2) year - 1 else year
+    val era = yearAdjusted.floorDiv(400)
+    val yearOfEra = yearAdjusted - era * 400
+    val monthPrime = if (month > 2) month - 3 else month + 9
+    val dayOfYear = (153 * monthPrime + 2) / 5 + day - 1
+    val dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+    return era * 146097L + dayOfEra - 719468L
+}
+
 private fun MutableMap<String, String>.putIfNotBlank(key: String, value: String?) {
     if (!value.isNullOrBlank()) {
         put(key, value)
@@ -565,6 +843,7 @@ private data class TmdbCollectionResponse(
 private data class TmdbDiscoverResponse(
     val page: Int? = null,
     @SerialName("total_pages") val totalPages: Int? = null,
+    @SerialName("total_results") val totalResults: Int? = null,
     val results: List<TmdbListItem>? = null,
 )
 

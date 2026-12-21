@@ -18,6 +18,8 @@ actual object ThemeSettingsStorage {
     private const val selectedAppLanguageKey = "selected_app_language"
     private const val navBarStyleKey = "nav_bar_style"
     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
+    private const val streamingServicesEnabledKey = "streaming_services_enabled"
+    private const val streamingServicesLayoutKey = "streaming_services_layout"
     private val profileScopedSyncKeys = listOf(
         selectedThemeKey,
         customThemeColorsKey,
@@ -25,6 +27,8 @@ actual object ThemeSettingsStorage {
         navBarGlowEnabledKey,
         liquidGlassNativeTabBarEnabledKey,
         navBarStyleKey,
+        streamingServicesEnabledKey,
+        streamingServicesLayoutKey,
     )
 
     actual fun loadSelectedTheme(): String? =
@@ -67,6 +71,33 @@ actual object ThemeSettingsStorage {
 
     actual fun saveNavBarGlowEnabled(enabled: Boolean) {
         NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = ProfileScopedKey.of(navBarGlowEnabledKey))
+    }
+
+    actual fun loadStreamingServicesEnabled(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(streamingServicesEnabledKey)
+        return if (defaults.objectForKey(key) != null) {
+            defaults.boolForKey(key)
+        } else {
+            null
+        }
+    }
+
+    actual fun saveStreamingServicesEnabled(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(
+            enabled,
+            forKey = ProfileScopedKey.of(streamingServicesEnabledKey),
+        )
+    }
+
+    actual fun loadStreamingServicesLayout(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(streamingServicesLayoutKey))
+
+    actual fun saveStreamingServicesLayout(layoutKey: String) {
+        NSUserDefaults.standardUserDefaults.setObject(
+            layoutKey,
+            forKey = ProfileScopedKey.of(streamingServicesLayoutKey),
+        )
     }
 
     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? {
@@ -126,12 +157,16 @@ actual object ThemeSettingsStorage {
         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesEnabled()?.let { put(streamingServicesEnabledKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesLayout()?.let { put(streamingServicesLayoutKey, encodeSyncString(it)) }
         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
         loadNavBarStyle()?.let { put(navBarStyleKey, encodeSyncString(it)) }
     }
 
     actual fun replaceFromSyncPayload(payload: JsonObject) {
+        val localStreamingEnabled = loadStreamingServicesEnabled()
+        val localStreamingLayout = loadStreamingServicesLayout()
         profileScopedSyncKeys.forEach { key ->
             NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(key))
         }
@@ -139,6 +174,10 @@ actual object ThemeSettingsStorage {
         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
+        payload.decodeSyncBoolean(streamingServicesEnabledKey)?.let(::saveStreamingServicesEnabled)
+            ?: localStreamingEnabled?.let(::saveStreamingServicesEnabled)
+        payload.decodeSyncString(streamingServicesLayoutKey)?.let(::saveStreamingServicesLayout)
+            ?: localStreamingLayout?.let(::saveStreamingServicesLayout)
         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(navBarStyleKey)?.let(::saveNavBarStyle)
