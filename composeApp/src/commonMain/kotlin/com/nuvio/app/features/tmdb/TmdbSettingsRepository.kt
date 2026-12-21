@@ -28,6 +28,7 @@ object TmdbSettingsRepository {
     private var useMoreLikeThis = true
     private var useCollections = true
     private var useWatchProviders = true
+    private var providerOfferAutoUpdate: ProviderOfferAutoUpdate = ProviderOfferAutoUpdate.DAILY
 
     fun ensureLoaded() {
         if (hasLoaded) return
@@ -156,6 +157,14 @@ object TmdbSettingsRepository {
         persist = TmdbSettingsStorage::saveUseWatchProviders,
     )
 
+    fun setProviderOfferAutoUpdate(value: ProviderOfferAutoUpdate) {
+        ensureLoaded()
+        if (providerOfferAutoUpdate == value) return
+        providerOfferAutoUpdate = value
+        publish()
+        TmdbSettingsStorage.saveProviderOfferAutoUpdate(value.name)
+    }
+
     private fun setBoolean(
         current: Boolean,
         next: Boolean,
@@ -189,6 +198,9 @@ object TmdbSettingsRepository {
         useMoreLikeThis = TmdbSettingsStorage.loadUseMoreLikeThis() ?: true
         useCollections = TmdbSettingsStorage.loadUseCollections() ?: true
         useWatchProviders = TmdbSettingsStorage.loadUseWatchProviders() ?: true
+        providerOfferAutoUpdate = TmdbSettingsStorage.loadProviderOfferAutoUpdate()
+            ?.let { raw -> runCatching { ProviderOfferAutoUpdate.valueOf(raw) }.getOrNull() }
+            ?: ProviderOfferAutoUpdate.DAILY
         publish()
         if (wasLoaded && previousApiKey != apiKey) {
             invalidateMetadata()
@@ -212,6 +224,7 @@ object TmdbSettingsRepository {
             useMoreLikeThis = useMoreLikeThis,
             useCollections = useCollections,
             useWatchProviders = useWatchProviders,
+            providerOfferAutoUpdate = providerOfferAutoUpdate,
         )
     }
 

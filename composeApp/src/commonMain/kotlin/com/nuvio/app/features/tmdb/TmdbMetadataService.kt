@@ -55,6 +55,7 @@ object TmdbMetadataService {
     private val entityBrowseCache = mutableMapOf<String, TmdbEntityBrowseData>()
     private val entityHeaderCache = mutableMapOf<String, TmdbEntityHeader>()
     private val entityRailCache = mutableMapOf<String, List<MetaPreview>>()
+    private val watchProviderCatalogCache = mutableMapOf<String, List<MetaWatchProvider>>()
     private val backdropCache = linkedMapOf<String, String?>()
     private val backdropCacheMutex = Mutex()
     private val backdropRequests = Semaphore(4)
@@ -1471,7 +1472,83 @@ object TmdbMetadataService {
         val regional = response.results?.get(region) ?: return emptyList<MetaWatchProvider>() to null
         return buildWatchProviders(regional) to regional.link?.trim()?.takeIf(String::isNotBlank)
     }
+
+    /**
+     * Whether streaming-service filtering can run: TMDB watch-provider data is enabled in
+     * settings and an API key (user or runtime-config) is available.
+     */
+    fun streamingProviderFilterAvailable(): Boolean {
+        val settings = TmdbSettingsRepository.snapshot()
+        return settings.useWatchProviders && TmdbSettingsRepository.effectiveApiKey().isNotBlank()
+    }
+
+    /**
+     * Catalog of streaming services available in the region derived from [language], used to
+     * offer the filter choices. Falls back to a curated list when TMDB returns nothing.
+     */
+    suspend fun fetchWatchProviderCatalog(
+        language: String,
+        mediaType: String = "movie",
+    ): List<MetaWatchProvider> =
+        withContext(Dispatchers.Default) {
+            val normalizedMediaType = when (TmdbService.normalizeMediaType(mediaType)) {
+                "tv" -> "tv"
+                else -> "movie"
+            }
+            val normalizedLanguage = normalizeTmdbLanguage(language)
+            val region = preferredWatchProviderRegion(normalizedLanguage)
+            val cacheKey = "$region:$normalizedMediaType"
+            watchProviderCatalogCache[cacheKey]?.let { return@withContext it }
+
+            val entries = mutableListOf<TmdbWatchProviderEntry>()
+            var page = 1
+            var totalPages = 1
+            while (page <= totalPages && page <= MaxProviderCatalogPages) {
+                val response = fetch<TmdbWatchProviderCatalogResponse>(
+                    endpoint = "watch/providers/$normalizedMediaType",
+                    query = mapOf(
+                        "watch_region" to region,
+                        "language" to normalizedLanguage,
+                        "page" to page.toString(),
+                    ),
+                ) ?: break
+                entries += response.results.orEmpty()
+                totalPages = response.totalPages?.takeIf { it > 0 } ?: page
+                page += 1
+            }
+            val providers = entries
+                .sortedWith(
+                    compareBy<TmdbWatchProviderEntry> { it.displayPriority ?: Int.MAX_VALUE }
+                        .thenBy { it.providerName?.lowercase().orEmpty() },
+                )
+                .mapNotNull { entry ->
+                    val providerId = entry.providerId ?: return@mapNotNull null
+                    val name = entry.providerName?.trim()?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    MetaWatchProvider(
+                        id = providerId,
+                        name = name,
+                        logo = buildImageUrl(entry.logoPath, "w185"),
+                    )
+                }
+                .takeIf { it.isNotEmpty() } ?: curatedStreamingProviders
+            watchProviderCatalogCache[cacheKey] = providers
+            providers
+        }
+
+    /**
+     * Union of the movie and TV regional provider catalogs (movie order first, TV-only
+     * providers appended), used for the Discover rail and the My services settings list so
+     * providers that only exist in one catalog still appear.
+     */
+    suspend fun fetchAllWatchProviderCatalogs(language: String): List<MetaWatchProvider> =
+        withContext(Dispatchers.Default) {
+            val movieProviders = fetchWatchProviderCatalog(language, "movie")
+            val tvProviders = fetchWatchProviderCatalog(language, "tv")
+            mergeProviderCatalogs(movieProviders, tvProviders)
+        }
 }
+
+private const val MaxProviderCatalogPages = 10
 
 internal data class TmdbEnrichment(
     val originalTitle: String? = null,
@@ -1990,6 +2067,13 @@ internal data class TmdbWatchProviderRegion(
 )
 
 @Serializable
+internal data class TmdbWatchProviderCatalogResponse(
+    val page: Int? = null,
+    @SerialName("total_pages") val totalPages: Int? = null,
+    val results: List<TmdbWatchProviderEntry>? = null,
+)
+
+@Serializable
 internal data class TmdbWatchProviderEntry(
     @SerialName("provider_id") val providerId: Int? = null,
     @SerialName("provider_name") val providerName: String? = null,
@@ -2050,6 +2134,33 @@ internal fun buildWatchProviders(region: TmdbWatchProviderRegion): List<MetaWatc
             )
         }
 }
+
+/**
+ * Fallback streaming services offered when the regional TMDB provider catalog is unavailable.
+ * IDs mirror the quick-pick chips of the collections editor.
+ */
+/** Merges movie and TV provider catalogs by ID, keeping the movie entry on duplicates. */
+internal fun mergeProviderCatalogs(
+    movieProviders: List<MetaWatchProvider>,
+    tvProviders: List<MetaWatchProvider>,
+): List<MetaWatchProvider> {
+    val merged = linkedMapOf<Int, MetaWatchProvider>()
+    movieProviders.forEach { provider -> merged[provider.id] = provider }
+    tvProviders.forEach { provider ->
+        if (provider.id !in merged) {
+            merged[provider.id] = provider
+        }
+    }
+    return merged.values.toList()
+}
+
+internal val curatedStreamingProviders: List<MetaWatchProvider> = listOf(
+    MetaWatchProvider(id = 8, name = "Netflix"),
+    MetaWatchProvider(id = 119, name = "Amazon Prime Video"),
+    MetaWatchProvider(id = 337, name = "Disney+"),
+    MetaWatchProvider(id = 350, name = "Apple TV+"),
+    MetaWatchProvider(id = 15, name = "Hulu"),
+)
 
 @Serializable
 private data class TmdbNamedItem(

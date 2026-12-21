@@ -22,6 +22,8 @@ import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepositor
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.search.DiscoverSelectionStorage
+import com.nuvio.app.features.search.SearchRepository
 import com.nuvio.app.core.ui.CardDepthStyleRepository
 import com.nuvio.app.core.ui.CardDepthStyleStorage
 import com.nuvio.app.core.ui.PosterCardStyleRepository
@@ -192,6 +194,9 @@ object ProfileSettingsSync {
             ThemeSettingsRepository.liquidGlassNativeTabBarEnabled.map { "liquid_glass_tab_bar" },
             ThemeSettingsRepository.navBarGlowEnabled.map { "nav_bar_glow_enabled" },
             ThemeSettingsRepository.navBarStyle.map { "nav_bar_style" },
+            ThemeSettingsRepository.streamingServicesEnabled.map { "streaming_services_enabled" },
+            ThemeSettingsRepository.streamingServicesLayout.map { "streaming_services_layout" },
+            SearchRepository.streamingSyncVersion.map { "discover_streaming" },
             PosterCardStyleRepository.uiState.map { "poster_card_style" },
             CustomPosterUrlRepository.pattern.map { "custom_poster_url" },
             CustomPosterUrlRepository.enabledScreens.map { "custom_poster_screens" },
@@ -267,6 +272,7 @@ object ProfileSettingsSync {
                     PROFILE_TMDB_SETTINGS_FEATURE,
                     TmdbSettingsStorage.exportToSyncPayload(),
                 ),
+                discoverStreamingSettings = DiscoverSelectionStorage.exportToSyncPayload(),
                 mdbListSettings = withoutProfileCredentials(
                     PROFILE_MDBLIST_SETTINGS_FEATURE,
                     MdbListSettingsStorage.exportToSyncPayload(),
@@ -307,6 +313,9 @@ object ProfileSettingsSync {
     private fun applyRemoteBlob(blob: MobileProfileSettingsBlob) {
         ThemeSettingsStorage.replaceFromSyncPayload(blob.features.themeSettings)
         ThemeSettingsRepository.onProfileChanged()
+
+        DiscoverSelectionStorage.replaceFromSyncPayload(blob.features.discoverStreamingSettings)
+        SearchRepository.onStreamingSettingsReplaced()
 
         PosterCardStyleStorage.savePayload(blob.features.posterCardStyleSettingsPayload)
         PosterCardStyleRepository.onProfileChanged()
@@ -463,6 +472,7 @@ private data class MobileProfileSettingsFeatures(
     @SerialName("stream_badge_settings") val streamBadgeSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("debrid_settings") val debridSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("tmdb_settings") val tmdbSettings: JsonObject = JsonObject(emptyMap()),
+    @SerialName("discover_streaming_settings") val discoverStreamingSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("mdblist_settings") val mdbListSettings: JsonObject = JsonObject(emptyMap()),
     @SerialName("meta_screen_settings_payload") val metaScreenSettingsPayload: String = "",
     @SerialName("unwanted_keywords_scope") val unwantedKeywordsScope: String = "",

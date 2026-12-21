@@ -117,6 +117,7 @@ fun SearchScreen(
         AddonRepository.initialize()
         WatchedRepository.ensureLoaded()
         SearchHistoryRepository.ensureLoaded()
+        SearchRepository.ensureStreamingProviderOptions()
     }
 
     val addonsUiState by AddonRepository.uiState.collectAsStateWithLifecycle()
@@ -131,6 +132,7 @@ fun SearchScreen(
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var streamingFiltersExpanded by rememberSaveable { mutableStateOf(true) }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var observedOfflineState by remember { mutableStateOf(false) }
     val discoverInFocus by remember(query, listState) {
@@ -181,7 +183,12 @@ fun SearchScreen(
                 lastVisible >= layoutInfo.totalItemsCount - 4
             }
             .distinctUntilChanged()
-            .filter { it && discoverUiState.canLoadMore && !discoverUiState.isLoading }
+            .filter {
+                it &&
+                    discoverUiState.canLoadMore &&
+                    !discoverUiState.isLoading &&
+                    discoverUiState.items.isNotEmpty()
+            }
             .collect {
                 SearchRepository.loadMoreDiscover()
             }
@@ -314,6 +321,11 @@ fun SearchScreen(
                     onTypeSelected = SearchRepository::selectDiscoverType,
                     onCatalogSelected = SearchRepository::selectDiscoverCatalog,
                     onGenreSelected = SearchRepository::selectDiscoverGenre,
+                    onStreamingProviderToggled = SearchRepository::toggleStreamingProvider,
+                    onStreamingOfferFilterSelected = SearchRepository::setStreamingOfferFilter,
+                    onStreamingProvidersCleared = SearchRepository::clearStreamingProviders,
+                    streamingFiltersExpanded = streamingFiltersExpanded,
+                    onStreamingFiltersExpandedChange = { streamingFiltersExpanded = it },
                     onRetry = {
                         NetworkStatusRepository.requestRefresh(force = true)
                         if (addonsUiState.addons.firstEnabledManifestError() != null) {

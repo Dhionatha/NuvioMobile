@@ -119,6 +119,7 @@ class SettingsPagesTest {
                         onStreamsClick = { opened = "streams" },
                         onContinueWatchingClick = { opened = "continue" },
                         onPosterCustomizationClick = { opened = "posters" },
+                        onDiscoverClick = { opened = "discover" },
                     )
                 }
             }

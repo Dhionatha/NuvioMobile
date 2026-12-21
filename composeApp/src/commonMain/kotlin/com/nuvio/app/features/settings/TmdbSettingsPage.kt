@@ -1,24 +1,42 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.nuvio.app.core.ui.NuvioLoadingIndicator
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.search.SearchRepository
+import com.nuvio.app.features.tmdb.ProviderOfferAutoUpdate
 import com.nuvio.app.features.tmdb.TmdbSettings
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tmdb.normalizeLanguage
@@ -53,6 +71,15 @@ import nuvio.composeapp.generated.resources.settings_tmdb_module_trailers
 import nuvio.composeapp.generated.resources.settings_tmdb_module_trailers_description
 import nuvio.composeapp.generated.resources.settings_tmdb_module_watch_providers
 import nuvio.composeapp.generated.resources.settings_tmdb_module_watch_providers_description
+import nuvio.composeapp.generated.resources.settings_tmdb_my_services_description
+import nuvio.composeapp.generated.resources.settings_tmdb_my_services_title
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_auto_daily
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_auto_manual
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_auto_weekly
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_classification_description
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_classification_title
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_classifying
+import nuvio.composeapp.generated.resources.settings_tmdb_provider_update_now
 import nuvio.composeapp.generated.resources.settings_tmdb_personal_api_key
 import nuvio.composeapp.generated.resources.settings_tmdb_preferred_language
 import nuvio.composeapp.generated.resources.settings_tmdb_preferred_language_description
@@ -221,6 +248,260 @@ internal fun LazyListScope.tmdbSettingsContent(
                 )
             }
         }
+    }
+
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_tmdb_my_services_title),
+            isTablet = isTablet,
+        ) {
+            TmdbMyServicesSectionContent(
+                isTablet = isTablet,
+                enabled = enrichmentControlsEnabled &&
+                    settings.useWatchProviders &&
+                    TmdbSettingsRepository.effectiveApiKey().isNotBlank(),
+            )
+        }
+    }
+
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_tmdb_provider_classification_title),
+            isTablet = isTablet,
+        ) {
+            TmdbProviderClassificationContent(
+                isTablet = isTablet,
+                settings = settings,
+                enabled = enrichmentControlsEnabled &&
+                    settings.useWatchProviders &&
+                    TmdbSettingsRepository.effectiveApiKey().isNotBlank(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TmdbProviderClassificationContent(
+    isTablet: Boolean,
+    settings: TmdbSettings,
+    enabled: Boolean,
+) {
+    val progress by SearchRepository.providerClassificationProgress.collectAsStateWithLifecycle()
+    val padding = if (isTablet) 20.dp else 16.dp
+
+    SettingsGroup(isTablet = isTablet) {
+        Text(
+            text = stringResource(Res.string.settings_tmdb_provider_classification_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = padding, vertical = 14.dp),
+        )
+        SettingsGroupDivider(isTablet = isTablet)
+            Column(
+                modifier = Modifier.padding(horizontal = padding, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ProviderOfferAutoUpdate.entries.forEach { update ->
+                        ProviderAutoUpdatePill(
+                            label = stringResource(
+                                when (update) {
+                                    ProviderOfferAutoUpdate.MANUAL -> Res.string.settings_tmdb_provider_auto_manual
+                                    ProviderOfferAutoUpdate.DAILY -> Res.string.settings_tmdb_provider_auto_daily
+                                    ProviderOfferAutoUpdate.WEEKLY -> Res.string.settings_tmdb_provider_auto_weekly
+                                },
+                            ),
+                            selected = settings.providerOfferAutoUpdate == update,
+                            enabled = enabled,
+                            onClick = {
+                                TmdbSettingsRepository.setProviderOfferAutoUpdate(update)
+                                SearchRepository.onProviderClassificationSettingChanged()
+                            },
+                        )
+                    }
+                }
+                val currentProgress = progress
+                if (currentProgress?.running == true) {
+                    LinearProgressIndicator(
+                        progress = {
+                            if (currentProgress.total > 0) {
+                                currentProgress.done.toFloat() / currentProgress.total.toFloat()
+                            } else {
+                                0f
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.settings_tmdb_provider_classifying,
+                            currentProgress.done,
+                            currentProgress.total,
+                            if (currentProgress.total > 0) {
+                                "${currentProgress.done * 100 / currentProgress.total}%"
+                            } else {
+                                "0%"
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Button(
+                        onClick = { SearchRepository.refreshProviderClassification() },
+                        enabled = enabled,
+                    ) {
+                        Text(text = stringResource(Res.string.settings_tmdb_provider_update_now))
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+private fun ProviderAutoUpdatePill(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(
+                if (selected) {
+                    tokens.colors.accent.copy(alpha = tokens.opacity.selected)
+                } else {
+                    tokens.colors.surface
+                },
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = when {
+                !enabled -> tokens.colors.textDisabled
+                selected -> tokens.colors.accent
+                else -> tokens.colors.textMuted
+            },
+            fontWeight = if (selected) FontWeight.SemiBold else null,
+        )
+    }
+}
+
+@Composable
+private fun TmdbMyServicesSectionContent(
+    isTablet: Boolean,
+    enabled: Boolean,
+) {
+    val options by SearchRepository.streamingProviderOptions.collectAsStateWithLifecycle()
+    val myServices by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        SearchRepository.ensureStreamingProviderOptions()
+    }
+
+    SettingsGroup(isTablet = isTablet) {
+        Text(
+            text = stringResource(Res.string.settings_tmdb_my_services_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(
+                horizontal = if (isTablet) 20.dp else 16.dp,
+                vertical = if (isTablet) 16.dp else 14.dp,
+            ),
+        )
+        if (options.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                NuvioLoadingIndicator(size = 28.dp)
+            }
+        } else {
+            options.forEachIndexed { index, provider ->
+                if (index > 0) {
+                    SettingsGroupDivider(isTablet = isTablet)
+                }
+                TmdbMyServiceRow(
+                    isTablet = isTablet,
+                    name = provider.name,
+                    logo = provider.logo,
+                    checked = provider.id in myServices,
+                    enabled = enabled,
+                    onCheckedChange = { SearchRepository.toggleMyStreamingService(provider.id) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TmdbMyServiceRow(
+    isTablet: Boolean,
+    name: String,
+    logo: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: () -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange() }
+            .padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (logo != null) {
+                AsyncImage(
+                    model = logo,
+                    contentDescription = name,
+                    modifier = Modifier.matchParentSize(),
+                    contentScale = ContentScale.Fit,
+                )
+            } else {
+                Text(
+                    text = name.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = tokens.colors.textPrimary,
+                )
+            }
+        }
+        Text(
+            text = name,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = tokens.colors.textPrimary,
+            fontWeight = FontWeight.Medium,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = { onCheckedChange() },
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = tokens.colors.onAccent,
+                checkedTrackColor = tokens.colors.accent,
+                uncheckedThumbColor = tokens.colors.textMuted,
+                uncheckedTrackColor = tokens.colors.borderDefault,
+            ),
+        )
     }
 }
 

@@ -575,6 +575,23 @@ class TmdbMetadataServiceTest {
     }
 
     @Test
+    fun `mergeProviderCatalogs dedupes by id keeping movie entries first`() {
+        val movie = listOf(
+            MetaWatchProvider(id = 8, name = "Netflix"),
+            MetaWatchProvider(id = 119, name = "Amazon Prime Video"),
+        )
+        val tv = listOf(
+            MetaWatchProvider(id = 119, name = "Amazon Prime Video TV"),
+            MetaWatchProvider(id = 300, name = "TV Only Service"),
+        )
+
+        val merged = mergeProviderCatalogs(movie, tv)
+
+        assertEquals(listOf(8, 119, 300), merged.map { it.id })
+        assertEquals("Amazon Prime Video", merged[1].name)
+    }
+
+    @Test
     fun `watch provider region follows the tmdb language`() {
         assertEquals("BR", preferredWatchProviderRegion("pt-BR"))
         assertEquals("US", preferredWatchProviderRegion("en"))

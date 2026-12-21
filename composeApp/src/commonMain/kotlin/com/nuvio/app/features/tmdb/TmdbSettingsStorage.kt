@@ -33,6 +33,8 @@ internal expect object TmdbSettingsStorage {
     fun saveUseCollections(enabled: Boolean)
     fun loadUseWatchProviders(): Boolean?
     fun saveUseWatchProviders(enabled: Boolean)
+    fun loadProviderOfferAutoUpdate(): String?
+    fun saveProviderOfferAutoUpdate(value: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

@@ -63,6 +63,11 @@ internal enum class SettingsPage(
         category = SettingsCategory.Look,
         parentPage = Root,
     ),
+    Discover(
+        titleRes = Res.string.settings_layout_discover_section,
+        category = SettingsCategory.Look,
+        parentPage = Layout,
+    ),
     About(
         titleRes = Res.string.compose_settings_category_about,
         category = SettingsCategory.System,
@@ -281,6 +286,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Playback -> Icons.Rounded.PlayArrow
         SettingsPage.Appearance -> Icons.Default.Palette
         SettingsPage.Layout -> Icons.Default.GridView
+        SettingsPage.Discover -> Icons.Default.Explore
         SettingsPage.About -> Icons.Default.Info
         SettingsPage.Streams -> Icons.AutoMirrored.Filled.ViewList
         SettingsPage.Advanced -> Icons.Default.Build

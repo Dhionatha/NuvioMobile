@@ -22,6 +22,8 @@ actual object ThemeSettingsStorage {
     private const val selectedAppLanguageKey = "selected_app_language"
     private const val NAV_BAR_STYLE_KEY = "nav_bar_style"
     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
+    private const val streamingServicesEnabledKey = "streaming_services_enabled"
+    private const val streamingServicesLayoutKey = "streaming_services_layout"
     private val profileScopedSyncKeys = listOf(
         selectedThemeKey,
         customThemeColorsKey,
@@ -29,6 +31,8 @@ actual object ThemeSettingsStorage {
         navBarGlowEnabledKey,
         liquidGlassNativeTabBarEnabledKey,
         NAV_BAR_STYLE_KEY,
+        streamingServicesEnabledKey,
+        streamingServicesLayoutKey,
     )
 
     private var preferences: SharedPreferences? = null
@@ -84,6 +88,29 @@ actual object ThemeSettingsStorage {
             ?.apply()
     }
 
+    actual fun loadStreamingServicesEnabled(): Boolean? =
+        preferences?.let { prefs ->
+            val key = ProfileScopedKey.of(streamingServicesEnabledKey)
+            if (prefs.contains(key)) prefs.getBoolean(key, true) else null
+        }
+
+    actual fun saveStreamingServicesEnabled(enabled: Boolean) {
+        preferences
+            ?.edit()
+            ?.putBoolean(ProfileScopedKey.of(streamingServicesEnabledKey), enabled)
+            ?.apply()
+    }
+
+    actual fun loadStreamingServicesLayout(): String? =
+        preferences?.getString(ProfileScopedKey.of(streamingServicesLayoutKey), null)
+
+    actual fun saveStreamingServicesLayout(layoutKey: String) {
+        preferences
+            ?.edit()
+            ?.putString(ProfileScopedKey.of(streamingServicesLayoutKey), layoutKey)
+            ?.apply()
+    }
+
     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? =
         preferences?.let { prefs ->
             val key = ProfileScopedKey.of(liquidGlassNativeTabBarEnabledKey)
@@ -136,12 +163,16 @@ actual object ThemeSettingsStorage {
         loadSelectedTheme()?.let { put(selectedThemeKey, encodeSyncString(it)) }
         loadCustomThemeColors()?.let { put(customThemeColorsKey, encodeSyncString(it)) }
         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesEnabled()?.let { put(streamingServicesEnabledKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesLayout()?.let { put(streamingServicesLayoutKey, encodeSyncString(it)) }
         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
         loadNavBarStyle()?.let { put(NAV_BAR_STYLE_KEY, encodeSyncString(it)) }
     }
 
     actual fun replaceFromSyncPayload(payload: JsonObject) {
+        val localStreamingEnabled = loadStreamingServicesEnabled()
+        val localStreamingLayout = loadStreamingServicesLayout()
         preferences?.edit()?.apply {
             profileScopedSyncKeys.forEach { remove(ProfileScopedKey.of(it)) }
         }?.apply()
@@ -149,6 +180,10 @@ actual object ThemeSettingsStorage {
         payload.decodeSyncString(selectedThemeKey)?.let(::saveSelectedTheme)
         payload.decodeSyncString(customThemeColorsKey)?.let(::saveCustomThemeColors)
         payload.decodeSyncBoolean(navBarGlowEnabledKey)?.let(::saveNavBarGlowEnabled)
+        payload.decodeSyncBoolean(streamingServicesEnabledKey)?.let(::saveStreamingServicesEnabled)
+            ?: localStreamingEnabled?.let(::saveStreamingServicesEnabled)
+        payload.decodeSyncString(streamingServicesLayoutKey)?.let(::saveStreamingServicesLayout)
+            ?: localStreamingLayout?.let(::saveStreamingServicesLayout)
         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(NAV_BAR_STYLE_KEY)?.let(::saveNavBarStyle)
