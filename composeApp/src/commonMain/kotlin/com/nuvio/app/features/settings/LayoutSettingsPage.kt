@@ -28,6 +28,8 @@ import nuvio.composeapp.generated.resources.settings_appearance_section_streams
 import nuvio.composeapp.generated.resources.settings_content_discovery_collections_description
 import nuvio.composeapp.generated.resources.settings_content_discovery_homescreen_description
 import nuvio.composeapp.generated.resources.settings_content_discovery_meta_screen_description
+import nuvio.composeapp.generated.resources.settings_layout_discover_description
+import nuvio.composeapp.generated.resources.settings_layout_discover_section
 import nuvio.composeapp.generated.resources.settings_nav_bar_glow_off
 import nuvio.composeapp.generated.resources.settings_nav_bar_glow_on
 import nuvio.composeapp.generated.resources.settings_nav_bar_summary
@@ -42,6 +44,7 @@ internal fun LazyListScope.layoutSettingsContent(
     onCollectionsClick: () -> Unit,
     onContinueWatchingClick: () -> Unit,
     onPosterCustomizationClick: () -> Unit,
+    onDiscoverClick: () -> Unit,
 ) {
     item {
         SettingsSection(
@@ -105,6 +108,21 @@ internal fun LazyListScope.layoutSettingsContent(
                     description = stringResource(Res.string.settings_content_discovery_meta_screen_description),
                     isTablet = isTablet,
                     onClick = onMetaScreenClick,
+                )
+            }
+        }
+    }
+    item {
+        SettingsSection(
+            title = stringResource(Res.string.settings_layout_discover_section),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.settings_layout_discover_section),
+                    description = stringResource(Res.string.settings_layout_discover_description),
+                    isTablet = isTablet,
+                    onClick = onDiscoverClick,
                 )
             }
         }

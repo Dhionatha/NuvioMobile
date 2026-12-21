@@ -26,6 +26,7 @@ actual object TmdbSettingsStorage {
     private const val useMoreLikeThisKey = "tmdb_use_more_like_this"
     private const val useCollectionsKey = "tmdb_use_collections"
     private const val useWatchProvidersKey = "tmdb_use_watch_providers"
+    private const val providerOfferAutoUpdateKey = "tmdb_provider_offer_auto_update"
     private val syncKeys = listOf(
         enabledKey,
         languageKey,
@@ -41,6 +42,7 @@ actual object TmdbSettingsStorage {
         useMoreLikeThisKey,
         useCollectionsKey,
         useWatchProvidersKey,
+        providerOfferAutoUpdateKey,
     )
 
     actual fun loadEnabled(): Boolean? = loadBoolean(enabledKey)
@@ -135,6 +137,13 @@ actual object TmdbSettingsStorage {
         saveBoolean(useWatchProvidersKey, enabled)
     }
 
+    actual fun loadProviderOfferAutoUpdate(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(providerOfferAutoUpdateKey))
+
+    actual fun saveProviderOfferAutoUpdate(value: String) {
+        NSUserDefaults.standardUserDefaults.setObject(value, forKey = ProfileScopedKey.of(providerOfferAutoUpdateKey))
+    }
+
     private fun loadBoolean(key: String): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val scopedKey = ProfileScopedKey.of(key)
@@ -164,6 +173,7 @@ actual object TmdbSettingsStorage {
         loadUseMoreLikeThis()?.let { put(useMoreLikeThisKey, encodeSyncBoolean(it)) }
         loadUseCollections()?.let { put(useCollectionsKey, encodeSyncBoolean(it)) }
         loadUseWatchProviders()?.let { put(useWatchProvidersKey, encodeSyncBoolean(it)) }
+        loadProviderOfferAutoUpdate()?.let { put(providerOfferAutoUpdateKey, encodeSyncString(it)) }
     }
 
     actual fun replaceFromSyncPayload(payload: JsonObject) {
@@ -185,5 +195,6 @@ actual object TmdbSettingsStorage {
         payload.decodeSyncBoolean(useMoreLikeThisKey)?.let(::saveUseMoreLikeThis)
         payload.decodeSyncBoolean(useCollectionsKey)?.let(::saveUseCollections)
         payload.decodeSyncBoolean(useWatchProvidersKey)?.let(::saveUseWatchProviders)
+        payload.decodeSyncString(providerOfferAutoUpdateKey)?.let(::saveProviderOfferAutoUpdate)
     }
 }

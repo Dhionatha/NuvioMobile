@@ -178,6 +178,108 @@ data class TmdbSourceImportMetadata(
     val coverImageUrl: String? = null,
 )
 
+/** Offer-type facet of the Discover streaming filter. */
+enum class StreamingOfferFilter {
+    ALL,
+    MY_SERVICES,
+    SUBSCRIPTION,
+    RENT_BUY,
+    FREE,
+}
+
+/** TMDB `with_watch_monetization_types` value for an offer facet. */
+internal fun streamingMonetizationTypes(offer: StreamingOfferFilter): String =
+    when (offer) {
+        StreamingOfferFilter.ALL -> "flatrate|free|ads|rent|buy"
+        StreamingOfferFilter.MY_SERVICES, StreamingOfferFilter.SUBSCRIPTION -> "flatrate|free|ads"
+        StreamingOfferFilter.RENT_BUY -> "rent|buy"
+        StreamingOfferFilter.FREE -> "free|ads"
+    }
+
+/**
+ * Result of probing TMDB per provider and offer type for one region and media type.
+ * A provider is in a set only when TMDB discover returned at least one title for that
+ * provider+type+region combination.
+ */
+data class ProviderOfferClassification(
+    val region: String,
+    val mediaType: String,
+    val subscriptionIds: Set<Int> = emptySet(),
+    val freeIds: Set<Int> = emptySet(),
+    val rentBuyIds: Set<Int> = emptySet(),
+    val completed: Boolean = false,
+    val lastEpochDay: Long = 0L,
+) {
+    fun hasAnyProvider(providerId: Int): Boolean =
+        providerId in subscriptionIds || providerId in freeIds || providerId in rentBuyIds
+}
+
+internal fun encodeProviderClassification(classification: ProviderOfferClassification): String =
+    listOf(
+        classification.region,
+        classification.mediaType,
+        classification.lastEpochDay.toString(),
+        if (classification.completed) "1" else "0",
+        classification.subscriptionIds.sorted().joinToString(","),
+        classification.freeIds.sorted().joinToString(","),
+        classification.rentBuyIds.sorted().joinToString(","),
+    ).joinToString("|")
+
+internal fun decodeProviderClassification(
+    value: String?,
+    mediaType: String,
+    region: String,
+): ProviderOfferClassification? {
+    val parts = value?.split("|") ?: return null
+    if (parts.size != 7 || parts[0] != region || parts[1] != mediaType) return null
+    val lastEpochDay = parts[2].toLongOrNull() ?: return null
+    fun ids(csv: String): Set<Int> = csv.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+    return ProviderOfferClassification(
+        region = region,
+        mediaType = mediaType,
+        subscriptionIds = ids(parts[4]),
+        freeIds = ids(parts[5]),
+        rentBuyIds = ids(parts[6]),
+        completed = parts[3] == "1",
+        lastEpochDay = lastEpochDay,
+    )
+}
+
+/** Whether a persisted classification is due for re-derivation under an auto-update interval. */
+internal fun providerClassificationDue(
+    lastEpochDay: Long?,
+    todayEpochDay: Long,
+    intervalDays: Int,
+): Boolean {
+    if (intervalDays <= 0) return false
+    if (lastEpochDay == null) return true
+    return todayEpochDay - lastEpochDay >= intervalDays
+}
+
+/**
+ * Whether a provider tile is shown for an offer facet. Classification always runs, so tiles
+ * appear only when TMDB proved the provider offers something for that facet and media type.
+ */
+internal fun providerVisibleForFacet(
+    offer: StreamingOfferFilter,
+    providerId: Int,
+    myServices: Set<Int>,
+    subscriptionIds: Set<Int>,
+    freeIds: Set<Int>,
+    rentBuyIds: Set<Int>,
+    availableProviderIdsForType: Set<Int> = emptySet(),
+): Boolean =
+    when (offer) {
+        StreamingOfferFilter.ALL ->
+            providerId in subscriptionIds || providerId in freeIds || providerId in rentBuyIds
+        StreamingOfferFilter.MY_SERVICES ->
+            providerId in myServices &&
+                (availableProviderIdsForType.isEmpty() || providerId in availableProviderIdsForType)
+        StreamingOfferFilter.SUBSCRIPTION -> providerId in subscriptionIds
+        StreamingOfferFilter.FREE -> providerId in freeIds
+        StreamingOfferFilter.RENT_BUY -> providerId in rentBuyIds
+    }
+
 data class TmdbPresetSource(
     val label: String,
     val source: CollectionSource,

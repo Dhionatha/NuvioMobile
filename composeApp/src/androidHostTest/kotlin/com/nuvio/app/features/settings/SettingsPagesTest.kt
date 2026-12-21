@@ -120,6 +120,7 @@ class SettingsPagesTest {
                         onCollectionsClick = { opened = "collections" },
                         onContinueWatchingClick = { opened = "continue" },
                         onPosterCustomizationClick = { opened = "posters" },
+                        onDiscoverClick = { opened = "discover" },
                     )
                 }
             }

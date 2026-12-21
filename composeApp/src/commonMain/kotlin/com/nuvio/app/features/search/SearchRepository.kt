@@ -8,10 +8,26 @@ import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.firstEnabledManifestError
 import com.nuvio.app.features.addons.hasPendingEnabledManifests
+import com.nuvio.app.features.collection.ProviderOfferClassification
+import com.nuvio.app.features.collection.StreamingOfferFilter
+import com.nuvio.app.features.collection.TmdbCollectionMediaType
+import com.nuvio.app.features.collection.TmdbCollectionSourceResolver
+import com.nuvio.app.features.collection.decodeProviderClassification
+import com.nuvio.app.features.collection.encodeProviderClassification
+import com.nuvio.app.features.collection.isoEpochDays
+import com.nuvio.app.features.collection.providerClassificationDue
+import com.nuvio.app.features.details.MetaWatchProvider
+import com.nuvio.app.features.settings.ThemeSettingsRepository
 import com.nuvio.app.features.servers.ServerCatalog
 import com.nuvio.app.features.servers.ServerMediaKind
 import com.nuvio.app.features.servers.serverMessage
 import com.nuvio.app.features.servers.ServerRepository
+import com.nuvio.app.features.tmdb.ProviderOfferAutoUpdate
+import com.nuvio.app.features.tmdb.TmdbMetadataService
+import com.nuvio.app.features.tmdb.mergeProviderCatalogs
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
+import com.nuvio.app.features.tmdb.preferredWatchProviderRegion
 import com.nuvio.app.features.catalog.CATALOG_PAGE_SIZE
 import com.nuvio.app.features.catalog.CatalogPage
 import com.nuvio.app.features.catalog.CatalogTarget
@@ -29,6 +45,8 @@ import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -46,6 +64,79 @@ internal fun <T> canReuseRequestState(
     cachedRequestKey: T?,
 ): Boolean = !forceRefresh && requestKey == cachedRequestKey
 
+private const val STREAMING_RELOAD_DEBOUNCE_MS = 250L
+private const val TMDB_DISCOVER_TIMEOUT_MS = 30_000L
+
+/** Synthetic catalog key representing the TMDB streaming-services feed in the catalog picker. */
+internal const val STREAMING_CATALOG_KEY = "__streaming_services__"
+
+internal fun encodeStreamingSelectionsByFacet(
+    selections: Map<StreamingOfferFilter, Set<Int>>,
+): String =
+    selections.entries
+        .filter { (_, ids) -> ids.isNotEmpty() }
+        .joinToString(";") { (facet, ids) -> "${facet.name}=${ids.sorted().joinToString(",")}" }
+
+internal fun decodeStreamingSelectionsByFacet(
+    value: String?,
+): MutableMap<StreamingOfferFilter, Set<Int>> {
+    val result = mutableMapOf<StreamingOfferFilter, Set<Int>>()
+    value?.split(';')?.forEach { entry ->
+        val parts = entry.split('=', limit = 2)
+        if (parts.size != 2) return@forEach
+        val facet = runCatching { StreamingOfferFilter.valueOf(parts[0].trim()) }.getOrNull() ?: return@forEach
+        val ids = parts[1].split(',').mapNotNull { it.trim().toIntOrNull() }.toSet()
+        if (ids.isNotEmpty()) {
+            result[facet] = ids
+        }
+    }
+    return result
+}
+
+/** TMDB media type for a Discover tab type, or null for non movie/series tabs. */
+internal fun mediaTypeForDiscoverType(selectedType: String?): TmdbCollectionMediaType? =
+    when (selectedType?.trim()?.lowercase()) {
+        "movie" -> TmdbCollectionMediaType.MOVIE
+        "series", "tv", "anime" -> TmdbCollectionMediaType.TV
+        else -> null
+    }
+
+/**
+ * Providers actually queried for an offer facet: the temporary selection, narrowed to the
+ * facet scope. MY_SERVICES scopes to the user's services, defaulting to all of them when
+ * the selection does not intersect them (same defaulting as the other facets).
+ */
+internal fun effectiveStreamingProviderIds(
+    offerFilter: StreamingOfferFilter,
+    selectedProviders: Set<Int>,
+    myServices: Set<Int>,
+): Set<Int> =
+    if (offerFilter == StreamingOfferFilter.MY_SERVICES) {
+        selectedProviders.intersect(myServices).ifEmpty { myServices }
+    } else {
+        selectedProviders
+    }
+
+/**
+ * TMDB media type for the streaming-filtered Discover feed, or null when it does not apply.
+ * Server catalogs never switch to TMDB; anime catalogs count as TV.
+ */
+internal fun resolveStreamingDiscoverMediaType(
+    selectedType: String?,
+    isServerCatalog: Boolean,
+    providerIds: Set<Int>,
+    offerFilter: StreamingOfferFilter,
+    streamingEngaged: Boolean = false,
+    streamingEnabled: Boolean = true,
+): TmdbCollectionMediaType? {
+    if (!streamingEnabled || isServerCatalog) return null
+    val filtersActive = streamingEngaged ||
+        providerIds.isNotEmpty() ||
+        offerFilter != StreamingOfferFilter.ALL
+    if (!filtersActive) return null
+    return mediaTypeForDiscoverType(selectedType)
+}
+
 internal fun resolveDiscoverCatalog(
     sources: List<DiscoverCatalogOption>,
     preferredCatalogKey: String?,
@@ -59,6 +150,8 @@ private data class DiscoverRequestKey(
     val sources: List<DiscoverCatalogOption>,
     val hideUnreleasedContent: Boolean,
     val hasPendingAddonManifests: Boolean,
+    val selectedStreamingProviders: Set<Int> = emptySet(),
+    val streamingOfferFilter: StreamingOfferFilter = StreamingOfferFilter.ALL,
 )
 
 object SearchRepository {
@@ -74,6 +167,409 @@ object SearchRepository {
     private var lastRequestKey: String? = null
     private var discoverSources: List<DiscoverCatalogOption> = emptyList()
     private var lastDiscoverRequestKey: DiscoverRequestKey? = null
+    private var selectedStreamingProviderIds: Set<Int> = emptySet()
+    private var streamingProviderSelectionLoaded = false
+    private var streamingProviderOptionsState: List<MetaWatchProvider> = emptyList()
+    private var movieProviderIdsState: Set<Int> = emptySet()
+    private var tvProviderIdsState: Set<Int> = emptySet()
+    private var streamingProvidersAvailableState = false
+    private var streamingOptionsLoadStarted = false
+    private var streamingOfferFilterState: StreamingOfferFilter = StreamingOfferFilter.ALL
+    private var myStreamingProviderIds: Set<Int> = emptySet()
+    private var streamingModeEngagedState = false
+    private val streamingSelectionsByFacet = mutableMapOf<StreamingOfferFilter, Set<Int>>()
+
+    private val _streamingSyncVersion = MutableStateFlow(0L)
+    val streamingSyncVersion: StateFlow<Long> = _streamingSyncVersion.asStateFlow()
+
+    private fun bumpStreamingSync() {
+        _streamingSyncVersion.value += 1
+    }
+    private val tmdbGenreOptionsCache = mutableMapOf<TmdbCollectionMediaType, List<String>>()
+    private val tmdbGenreOptionsLoadStarted = mutableSetOf<TmdbCollectionMediaType>()
+    private var discoverRequestSequence = 0
+    private var streamingReloadJob: Job? = null
+    private val providerClassifications = mutableMapOf<TmdbCollectionMediaType, ProviderOfferClassification>()
+    private var providerClassificationDerivationJob: Job? = null
+
+    private val _providerClassificationProgress = MutableStateFlow<ProviderClassificationProgress?>(null)
+    val providerClassificationProgress: StateFlow<ProviderClassificationProgress?> =
+        _providerClassificationProgress.asStateFlow()
+
+    private val _myStreamingServicesState = MutableStateFlow<Set<Int>>(emptySet())
+    val myStreamingServices: StateFlow<Set<Int>> = _myStreamingServicesState.asStateFlow()
+
+    private val _streamingProviderOptionsState = MutableStateFlow<List<MetaWatchProvider>>(emptyList())
+    val streamingProviderOptions: StateFlow<List<MetaWatchProvider>> = _streamingProviderOptionsState.asStateFlow()
+
+    private fun ensureStreamingSelectionLoaded() {
+        if (streamingProviderSelectionLoaded) return
+        streamingProviderSelectionLoaded = true
+        selectedStreamingProviderIds = DiscoverSelectionStorage.loadStreamingProviderIds()
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toSet()
+            .orEmpty()
+        streamingOfferFilterState = DiscoverSelectionStorage.loadStreamingOfferFilter()
+            ?.let { raw -> runCatching { StreamingOfferFilter.valueOf(raw) }.getOrNull() }
+            ?: StreamingOfferFilter.ALL
+        val storedMyServices = DiscoverSelectionStorage.loadMyStreamingProviderIds()
+        myStreamingProviderIds = storedMyServices
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toSet()
+            .orEmpty()
+        _myStreamingServicesState.value = myStreamingProviderIds
+        loadPersistedClassifications()
+        if (streamingOfferFilterState == StreamingOfferFilter.MY_SERVICES && myStreamingProviderIds.isEmpty()) {
+            streamingOfferFilterState = StreamingOfferFilter.ALL
+        }
+        streamingSelectionsByFacet.clear()
+        streamingSelectionsByFacet.putAll(
+            decodeStreamingSelectionsByFacet(DiscoverSelectionStorage.loadStreamingSelectionsByFacet()),
+        )
+        if (streamingSelectionsByFacet.isEmpty() && selectedStreamingProviderIds.isNotEmpty()) {
+            streamingSelectionsByFacet[streamingOfferFilterState] = selectedStreamingProviderIds
+        }
+        selectedStreamingProviderIds = streamingSelectionsByFacet[streamingOfferFilterState].orEmpty()
+        streamingModeEngagedState = DiscoverSelectionStorage.loadStreamingModeEngaged()
+            ?: (selectedStreamingProviderIds.isNotEmpty() || streamingOfferFilterState != StreamingOfferFilter.ALL)
+    }
+
+    private fun engageStreamingMode() {
+        if (streamingModeEngagedState) return
+        streamingModeEngagedState = true
+        DiscoverSelectionStorage.saveStreamingModeEngaged(true)
+        bumpStreamingSync()
+    }
+
+    private fun clearStreamingMode() {
+        if (!streamingModeEngagedState) return
+        streamingModeEngagedState = false
+        DiscoverSelectionStorage.saveStreamingModeEngaged(false)
+        bumpStreamingSync()
+    }
+
+    /**
+     * Offer facet actually in effect: MY_SERVICES without any service chosen falls back to ALL.
+     */
+    private fun effectiveStreamingOfferFilter(): StreamingOfferFilter {
+        val offer = streamingOfferFilterState
+        return if (offer == StreamingOfferFilter.MY_SERVICES && myStreamingProviderIds.isEmpty()) {
+            StreamingOfferFilter.ALL
+        } else {
+            offer
+        }
+    }
+
+    private fun classificationRegion(language: String): String =
+        preferredWatchProviderRegion(normalizeTmdbLanguage(language))
+
+    private fun currentEpochDay(): Long = isoEpochDays(CurrentDateProvider.todayIsoDate()) ?: 0L
+
+    private fun loadPersistedClassifications() {
+        val region = classificationRegion(TmdbSettingsRepository.snapshot().language)
+        TmdbCollectionMediaType.entries.forEach { mediaType ->
+            if (providerClassifications[mediaType] == null) {
+                decodeProviderClassification(
+                    DiscoverSelectionStorage.loadProviderClassification(mediaType.value),
+                    mediaType.value,
+                    region,
+                )?.let { providerClassifications[mediaType] = it }
+            }
+        }
+    }
+
+    fun onProviderClassificationSettingChanged() {
+        ensureStreamingSelectionLoaded()
+        publishStreamingFilterStates()
+        ensureProviderClassificationDerivation(force = false)
+    }
+
+    fun onStreamingServicesEnabledChanged() {
+        ensureStreamingSelectionLoaded()
+        ThemeSettingsRepository.ensureLoaded()
+        if (!ThemeSettingsRepository.streamingServicesEnabled.value) {
+            providerClassificationDerivationJob?.cancel()
+            providerClassificationDerivationJob = null
+            _providerClassificationProgress.value = null
+        }
+        publishStreamingFilterStates()
+        ensureProviderClassificationDerivation(force = false)
+    }
+
+    fun refreshProviderClassification() {
+        ensureStreamingSelectionLoaded()
+        ensureProviderClassificationDerivation(force = true)
+    }
+
+    private fun ensureProviderClassificationDerivation(force: Boolean) {
+        ThemeSettingsRepository.ensureLoaded()
+        if (!force && !ThemeSettingsRepository.streamingServicesEnabled.value) return
+        if (!TmdbMetadataService.streamingProviderFilterAvailable()) return
+        val settings = TmdbSettingsRepository.snapshot()
+        if (providerClassificationDerivationJob?.isActive == true && !force) return
+        loadPersistedClassifications()
+        val region = classificationRegion(settings.language)
+        val intervalDays = when (settings.providerOfferAutoUpdate) {
+            ProviderOfferAutoUpdate.MANUAL -> 0
+            ProviderOfferAutoUpdate.DAILY -> 1
+            ProviderOfferAutoUpdate.WEEKLY -> 7
+        }
+        val today = currentEpochDay()
+        val dueTypes = TmdbCollectionMediaType.entries.filter { mediaType ->
+            val existing = providerClassifications[mediaType]
+            force || existing == null || !existing.completed ||
+                providerClassificationDue(existing.lastEpochDay, today, intervalDays)
+        }
+        if (dueTypes.isEmpty()) return
+        providerClassificationDerivationJob?.cancel()
+        providerClassificationDerivationJob = scope.launch {
+            for (mediaType in dueTypes) {
+                val catalog = TmdbMetadataService.fetchWatchProviderCatalog(settings.language, mediaType.value)
+                val classification = TmdbCollectionSourceResolver.deriveProviderOfferClassification(
+                    mediaType = mediaType,
+                    region = region,
+                    providerIds = catalog.map { provider -> provider.id },
+                    onProgress = { done, total ->
+                        _providerClassificationProgress.value =
+                            ProviderClassificationProgress(done = done, total = total, running = true)
+                    },
+                    onPartial = { partial ->
+                        providerClassifications[mediaType] = partial
+                        DiscoverSelectionStorage.saveProviderClassification(
+                            mediaType.value,
+                            encodeProviderClassification(partial),
+                        )
+                        publishStreamingFilterStates()
+                    },
+                )
+                providerClassifications[mediaType] = classification
+                DiscoverSelectionStorage.saveProviderClassification(
+                    mediaType.value,
+                    encodeProviderClassification(classification),
+                )
+                publishStreamingFilterStates()
+            }
+            _providerClassificationProgress.value = null
+        }
+    }
+
+    private fun persistStreamingSelection() {
+        if (selectedStreamingProviderIds.isEmpty()) {
+            streamingSelectionsByFacet.remove(streamingOfferFilterState)
+        } else {
+            streamingSelectionsByFacet[streamingOfferFilterState] = selectedStreamingProviderIds
+        }
+        DiscoverSelectionStorage.saveStreamingSelectionsByFacet(
+            encodeStreamingSelectionsByFacet(streamingSelectionsByFacet),
+        )
+        DiscoverSelectionStorage.saveStreamingProviderIds(
+            selectedStreamingProviderIds.sorted().joinToString(","),
+        )
+    }
+
+    private fun DiscoverUiState.withStreamingFilterState(): DiscoverUiState {
+        ThemeSettingsRepository.ensureLoaded()
+        val servicesEnabled = ThemeSettingsRepository.streamingServicesEnabled.value
+        val servicesLayout = ThemeSettingsRepository.streamingServicesLayout.value
+        val effectiveOffer = effectiveStreamingOfferFilter()
+        val mediaType = resolveStreamingDiscoverMediaType(
+            selectedType = selectedType,
+            isServerCatalog = selectedCatalog?.server != null,
+            providerIds = selectedStreamingProviderIds,
+            offerFilter = effectiveOffer,
+            streamingEngaged = streamingModeEngagedState,
+            streamingEnabled = servicesEnabled,
+        )
+        val tmdbGenres = mediaType?.let { tmdbGenreOptionsCache[it] }.orEmpty()
+        // Classification sets follow the selected tab's media type even when no streaming
+        // filter is active yet, so the ALL facet can scope its rail by proven providers.
+        val tabMediaType = mediaTypeForDiscoverType(selectedType)
+        val classification = tabMediaType?.let { providerClassifications[it] }
+        return copy(
+            selectedStreamingProviders = selectedStreamingProviderIds,
+            myStreamingProviders = myStreamingProviderIds,
+            streamingProviderOptions = streamingProviderOptionsState,
+            streamingProvidersAvailable = streamingProvidersAvailableState,
+            streamingOfferFilter = effectiveOffer,
+            classifiedSubscriptionProviders = classification?.subscriptionIds.orEmpty(),
+            classifiedFreeProviders = classification?.freeIds.orEmpty(),
+            classifiedRentBuyProviders = classification?.rentBuyIds.orEmpty(),
+            streamingServicesEnabled = servicesEnabled,
+            streamingServicesLayout = servicesLayout,
+            typeStreamingProviderIds = when (tabMediaType) {
+                TmdbCollectionMediaType.MOVIE -> movieProviderIdsState
+                TmdbCollectionMediaType.TV -> tvProviderIdsState
+                null -> emptySet()
+            },
+            tmdbGenreOptions = tmdbGenres,
+            isTmdbDiscoverActive = mediaType != null,
+            selectedGenre = if (
+                mediaType != null &&
+                tmdbGenres.isNotEmpty() &&
+                selectedGenre != null &&
+                selectedGenre !in tmdbGenres
+            ) {
+                null
+            } else {
+                selectedGenre
+            },
+        )
+    }
+
+    private fun publishStreamingFilterStates() {
+        _discoverUiState.value = _discoverUiState.value.withStreamingFilterState()
+        ensureTmdbGenreOptionsLoaded()
+        ensureProviderClassificationDerivation(force = false)
+    }
+
+    private fun ensureTmdbGenreOptionsLoaded() {
+        val state = _discoverUiState.value
+        if (!state.isTmdbDiscoverActive) return
+        val mediaType = resolveStreamingDiscoverMediaType(
+            selectedType = state.selectedType,
+            isServerCatalog = state.selectedCatalog?.server != null,
+            providerIds = state.selectedStreamingProviders,
+            offerFilter = state.streamingOfferFilter,
+            streamingEngaged = streamingModeEngagedState,
+            streamingEnabled = state.streamingServicesEnabled,
+        ) ?: return
+        if (tmdbGenreOptionsCache.containsKey(mediaType) || !tmdbGenreOptionsLoadStarted.add(mediaType)) return
+        scope.launch {
+            tmdbGenreOptionsCache[mediaType] = TmdbCollectionSourceResolver.genres(mediaType).values.toList()
+            val genreBefore = _discoverUiState.value.selectedGenre
+            publishStreamingFilterStates()
+            val after = _discoverUiState.value
+            if (after.isTmdbDiscoverActive && after.selectedGenre != genreBefore) {
+                loadDiscoverFeed(
+                    reset = true,
+                    forceRefresh = false,
+                )
+            }
+        }
+    }
+
+    fun ensureStreamingProviderOptions() {
+        ensureStreamingSelectionLoaded()
+        streamingProvidersAvailableState = TmdbMetadataService.streamingProviderFilterAvailable()
+        if (!streamingProvidersAvailableState || streamingProviderOptionsState.isNotEmpty() || streamingOptionsLoadStarted) {
+            publishStreamingFilterStates()
+            return
+        }
+        streamingOptionsLoadStarted = true
+        scope.launch {
+            val language = TmdbSettingsRepository.snapshot().language
+            val movieCatalog = TmdbMetadataService.fetchWatchProviderCatalog(language, "movie")
+            val tvCatalog = TmdbMetadataService.fetchWatchProviderCatalog(language, "tv")
+            movieProviderIdsState = movieCatalog.map { provider -> provider.id }.toSet()
+            tvProviderIdsState = tvCatalog.map { provider -> provider.id }.toSet()
+            streamingProviderOptionsState = mergeProviderCatalogs(movieCatalog, tvCatalog)
+            _streamingProviderOptionsState.value = streamingProviderOptionsState
+            publishStreamingFilterStates()
+        }
+    }
+
+    fun toggleStreamingProvider(providerId: Int) {
+        ensureStreamingSelectionLoaded()
+        selectedStreamingProviderIds = if (providerId in selectedStreamingProviderIds) {
+            selectedStreamingProviderIds - providerId
+        } else {
+            selectedStreamingProviderIds + providerId
+        }
+        persistStreamingSelection()
+        engageStreamingMode()
+        bumpStreamingSync()
+        onStreamingSelectionChanged()
+    }
+
+    fun clearStreamingProviders() {
+        ensureStreamingSelectionLoaded()
+        if (selectedStreamingProviderIds.isEmpty()) return
+        selectedStreamingProviderIds = emptySet()
+        persistStreamingSelection()
+        bumpStreamingSync()
+        onStreamingSelectionChanged()
+    }
+
+    fun setStreamingOfferFilter(offerFilter: StreamingOfferFilter) {
+        ensureStreamingSelectionLoaded()
+        if (streamingOfferFilterState == offerFilter) return
+        // Remember the outgoing facet's selection and restore the incoming facet's own.
+        if (selectedStreamingProviderIds.isEmpty()) {
+            streamingSelectionsByFacet.remove(streamingOfferFilterState)
+        } else {
+            streamingSelectionsByFacet[streamingOfferFilterState] = selectedStreamingProviderIds
+        }
+        streamingOfferFilterState = offerFilter
+        DiscoverSelectionStorage.saveStreamingOfferFilter(offerFilter.name)
+        selectedStreamingProviderIds = streamingSelectionsByFacet[offerFilter].orEmpty()
+        persistStreamingSelection()
+        engageStreamingMode()
+        bumpStreamingSync()
+        onStreamingSelectionChanged()
+    }
+
+    fun onStreamingSettingsReplaced() {
+        streamingProviderSelectionLoaded = false
+        streamingModeEngagedState = false
+        streamingSelectionsByFacet.clear()
+        ensureStreamingSelectionLoaded()
+        publishStreamingFilterStates()
+        val state = _discoverUiState.value
+        if (state.selectedCatalog != null || state.isTmdbDiscoverActive) {
+            loadDiscoverFeed(
+                reset = true,
+                forceRefresh = false,
+            )
+        }
+    }
+
+    fun toggleMyStreamingService(providerId: Int) {
+        ensureStreamingSelectionLoaded()
+        val wasMyServicesFacet = streamingOfferFilterState == StreamingOfferFilter.MY_SERVICES
+        myStreamingProviderIds = if (providerId in myStreamingProviderIds) {
+            myStreamingProviderIds - providerId
+        } else {
+            myStreamingProviderIds + providerId
+        }
+        DiscoverSelectionStorage.saveMyStreamingProviderIds(
+            myStreamingProviderIds.sorted().joinToString(","),
+        )
+        _myStreamingServicesState.value = myStreamingProviderIds
+        if (myStreamingProviderIds.isEmpty() && streamingOfferFilterState == StreamingOfferFilter.MY_SERVICES) {
+            streamingOfferFilterState = StreamingOfferFilter.ALL
+            DiscoverSelectionStorage.saveStreamingOfferFilter(StreamingOfferFilter.ALL.name)
+        }
+        bumpStreamingSync()
+        publishStreamingFilterStates()
+        if (wasMyServicesFacet) {
+            scheduleStreamingReload()
+        }
+    }
+
+    private fun onStreamingSelectionChanged() {
+        publishStreamingFilterStates()
+        scheduleStreamingReload()
+    }
+
+    /**
+     * Debounced feed reload for streaming toggles: rapid taps coalesce into one request
+     * instead of stacking blocking TMDB calls behind each other.
+     */
+    private fun scheduleStreamingReload() {
+        streamingReloadJob?.cancel()
+        streamingReloadJob = scope.launch {
+            delay(STREAMING_RELOAD_DEBOUNCE_MS)
+            val state = _discoverUiState.value
+            if (state.selectedCatalog != null || state.isTmdbDiscoverActive) {
+                loadDiscoverFeed(
+                    reset = true,
+                    forceRefresh = false,
+                )
+            }
+        }
+    }
 
     fun search(
         query: String,
@@ -233,14 +729,29 @@ object SearchRepository {
         lastRequestKey = null
         discoverSources = emptyList()
         lastDiscoverRequestKey = null
+        streamingProviderSelectionLoaded = false
+        selectedStreamingProviderIds = emptySet()
+        streamingOfferFilterState = StreamingOfferFilter.ALL
+        streamingModeEngagedState = false
+        streamingSelectionsByFacet.clear()
+        myStreamingProviderIds = emptySet()
+        _myStreamingServicesState.value = emptySet()
+        streamingReloadJob?.cancel()
+        streamingReloadJob = null
+        providerClassificationDerivationJob?.cancel()
+        providerClassificationDerivationJob = null
+        _providerClassificationProgress.value = null
+        providerClassifications.clear()
         _uiState.value = SearchUiState()
-        _discoverUiState.value = DiscoverUiState()
+        _discoverUiState.value = DiscoverUiState().withStreamingFilterState()
     }
 
     fun refreshDiscover(
         addons: List<ManagedAddon>,
         forceRefresh: Boolean = false,
     ) {
+        ensureStreamingSelectionLoaded()
+        ensureStreamingProviderOptions()
         val enabledAddons = addons.enabledAddons()
         val hasPendingAddonManifests = enabledAddons.hasPendingEnabledManifests()
         val addonManifestErrorMessage = enabledAddons.firstEnabledManifestError()
@@ -259,7 +770,7 @@ object SearchRepository {
                     else -> DiscoverEmptyStateReason.NoActiveAddons
                 },
                 errorMessage = addonManifestErrorMessage,
-            )
+            ).withStreamingFilterState()
             return
         }
 
@@ -281,12 +792,29 @@ object SearchRepository {
             sources = sources,
             hideUnreleasedContent = hideUnreleasedContent,
             hasPendingAddonManifests = hasPendingAddonManifests,
+            selectedStreamingProviders = selectedStreamingProviderIds,
+            streamingOfferFilter = streamingOfferFilterState,
         )
         if (canReuseRequestState(forceRefresh, requestKey, lastDiscoverRequestKey)) {
             log.d {
                 "Reusing discover state type=${current.selectedType} catalog=${current.selectedCatalogKey} " +
                     "genre=${current.selectedGenre ?: "<all>"} items=${current.items.size} nextSkip=${current.nextSkip}"
             }
+            return
+        }
+
+        // A pending-manifests flip alone must not restart an in-flight feed load: the
+        // running request's result remains valid for the same sources/filters.
+        val previousKey = lastDiscoverRequestKey
+        if (
+            previousKey != null &&
+            activeDiscoverJob?.isActive == true &&
+            previousKey.sources == sources &&
+            previousKey.hideUnreleasedContent == hideUnreleasedContent &&
+            previousKey.selectedStreamingProviders == selectedStreamingProviderIds &&
+            previousKey.streamingOfferFilter == streamingOfferFilterState
+        ) {
+            lastDiscoverRequestKey = requestKey
             return
         }
 
@@ -298,7 +826,7 @@ object SearchRepository {
             _discoverUiState.value = DiscoverUiState(
                 isLoading = hasPendingAddonManifests,
                 emptyStateReason = if (hasPendingAddonManifests) null else DiscoverEmptyStateReason.NoDiscoverCatalogs,
-            )
+            ).withStreamingFilterState()
             return
         }
 
@@ -328,7 +856,7 @@ object SearchRepository {
             nextSkip = null,
             emptyStateReason = null,
             errorMessage = null,
-        )
+        ).withStreamingFilterState()
 
         log.d {
             "Discover refresh prepared type=$selectedType catalog=${selectedCatalog.key} " +
@@ -358,6 +886,13 @@ object SearchRepository {
                 emptyStateReason = DiscoverEmptyStateReason.NoDiscoverCatalogs,
                 errorMessage = null,
             )
+            publishStreamingFilterStates()
+            if (_discoverUiState.value.isTmdbDiscoverActive) {
+                loadDiscoverFeed(
+                    reset = true,
+                    forceRefresh = false,
+                )
+            }
             return
         }
 
@@ -372,6 +907,7 @@ object SearchRepository {
             emptyStateReason = null,
             errorMessage = null,
         )
+        publishStreamingFilterStates()
         DiscoverSelectionStorage.saveCatalogKey(selectedCatalog.key)
         loadDiscoverFeed(
             reset = true,
@@ -381,9 +917,34 @@ object SearchRepository {
 
     fun selectDiscoverCatalog(catalogKey: String) {
         val current = _discoverUiState.value
-        if (current.selectedCatalogKey == catalogKey) return
-
+        if (catalogKey == STREAMING_CATALOG_KEY) {
+            val wasActive = streamingDiscoverMediaType(current) != null
+            engageStreamingMode()
+            publishStreamingFilterStates()
+            if (!wasActive) {
+                loadDiscoverFeed(
+                    reset = true,
+                    forceRefresh = false,
+                )
+            }
+            return
+        }
         val selectedCatalog = current.catalogOptions.firstOrNull { it.key == catalogKey } ?: return
+
+        // Picking an addon catalog switches back to the addon feed: drop the streaming
+        // filter that was driving the TMDB-native discover feed. This also applies when
+        // re-picking the already selected catalog while the TMDB feed is showing.
+        val tmdbActive = streamingDiscoverMediaType(current) != null
+        if (current.selectedCatalogKey == catalogKey && !tmdbActive) return
+        if (tmdbActive) {
+            selectedStreamingProviderIds = emptySet()
+            streamingOfferFilterState = StreamingOfferFilter.ALL
+            streamingSelectionsByFacet.clear()
+            persistStreamingSelection()
+            DiscoverSelectionStorage.saveStreamingOfferFilter(StreamingOfferFilter.ALL.name)
+            clearStreamingMode()
+            bumpStreamingSync()
+        }
         _discoverUiState.value = current.copy(
             selectedCatalogKey = selectedCatalog.key,
             selectedGenre = selectedCatalog.resolveGenreSelection(null),
@@ -393,6 +954,7 @@ object SearchRepository {
             emptyStateReason = null,
             errorMessage = null,
         )
+        publishStreamingFilterStates()
         DiscoverSelectionStorage.saveCatalogKey(selectedCatalog.key)
         loadDiscoverFeed(
             reset = true,
@@ -402,8 +964,13 @@ object SearchRepository {
 
     fun selectDiscoverGenre(genre: String?) {
         val current = _discoverUiState.value
-        val selectedCatalog = current.selectedCatalog ?: return
-        val normalizedGenre = selectedCatalog.resolveGenreSelection(genre)
+        val selectedCatalog = current.selectedCatalog
+        if (selectedCatalog == null && !current.isTmdbDiscoverActive) return
+        val normalizedGenre = if (current.isTmdbDiscoverActive) {
+            genre?.takeIf { it in current.tmdbGenreOptions }
+        } else {
+            selectedCatalog?.resolveGenreSelection(genre)
+        }
         if (current.selectedGenre == normalizedGenre) return
 
         _discoverUiState.value = current.copy(
@@ -509,30 +1076,59 @@ object SearchRepository {
         )
     }
 
+    private fun streamingDiscoverMediaType(state: DiscoverUiState): TmdbCollectionMediaType? {
+        ThemeSettingsRepository.ensureLoaded()
+        return resolveStreamingDiscoverMediaType(
+            selectedType = state.selectedType,
+            isServerCatalog = state.selectedCatalog?.server != null,
+            providerIds = state.selectedStreamingProviders,
+            offerFilter = state.streamingOfferFilter,
+            streamingEngaged = streamingModeEngagedState,
+            streamingEnabled = ThemeSettingsRepository.streamingServicesEnabled.value,
+        )
+    }
+
     private fun loadDiscoverFeed(
         reset: Boolean,
         forceRefresh: Boolean,
     ) {
         activeDiscoverJob?.cancel()
+        val sequence = ++discoverRequestSequence
         val current = _discoverUiState.value
-        val selectedCatalog = current.selectedCatalog ?: return
+        val selectedCatalog = current.selectedCatalog
         val requestedSkip = if (reset) 0 else current.nextSkip ?: return
-        val requestUrl = if (selectedCatalog.server != null) {
-            selectedCatalog.key
-        } else {
-            buildCatalogUrl(
-                manifestUrl = selectedCatalog.manifestUrl,
-                type = selectedCatalog.type,
-                catalogId = selectedCatalog.catalogId,
-                genre = current.selectedGenre,
-                search = null,
-                skip = requestedSkip.takeIf { it > 0 },
-            )
+        // With streaming filtering active, Discover switches to TMDB-native discover
+        // (server-side provider filtering) instead of the addon catalog. Server catalogs
+        // and non movie/series tabs keep the addon/server feed.
+        val streamingMediaType = streamingDiscoverMediaType(current)
+        if (selectedCatalog == null && streamingMediaType == null) return
+        val effectiveStreamingProviderIds = effectiveStreamingProviderIds(
+            offerFilter = current.streamingOfferFilter,
+            selectedProviders = current.selectedStreamingProviders,
+            myServices = current.myStreamingProviders,
+        )
+        val requestUrl = when {
+            streamingMediaType != null -> "tmdb-discover:${streamingMediaType.value}:" +
+                "providers=${effectiveStreamingProviderIds.sorted().joinToString("|")}:" +
+                "offer=${current.streamingOfferFilter.name}:" +
+                "page=${requestedSkip.coerceAtLeast(1)}"
+            selectedCatalog?.server != null -> selectedCatalog.key
+            else -> {
+                val catalog = checkNotNull(selectedCatalog)
+                buildCatalogUrl(
+                    manifestUrl = catalog.manifestUrl,
+                    type = catalog.type,
+                    catalogId = catalog.catalogId,
+                    genre = current.selectedGenre,
+                    search = null,
+                    skip = requestedSkip.takeIf { it > 0 },
+                )
+            }
         }
 
         log.d {
-            "Discover request reset=$reset addon=${selectedCatalog.addonName} type=${selectedCatalog.type} " +
-                "catalogId=${selectedCatalog.catalogId} catalogKey=${selectedCatalog.key} " +
+            "Discover request reset=$reset addon=${selectedCatalog?.addonName ?: "tmdb"} type=${selectedCatalog?.type ?: streamingMediaType?.value} " +
+                "catalogId=${selectedCatalog?.catalogId.orEmpty()} catalogKey=${selectedCatalog?.key ?: "tmdb-discover"} " +
                 "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip url=$requestUrl"
         }
 
@@ -547,14 +1143,25 @@ object SearchRepository {
 
         activeDiscoverJob = scope.launch {
             runCatching {
-                val server = selectedCatalog.server
-                if (server != null) {
+                val server = selectedCatalog?.server
+                if (streamingMediaType != null) {
+                    withTimeoutOrNull(TMDB_DISCOVER_TIMEOUT_MS) {
+                        TmdbCollectionSourceResolver.resolveStreamingDiscover(
+                            mediaType = streamingMediaType,
+                            providerIds = effectiveStreamingProviderIds,
+                            offerFilter = current.streamingOfferFilter,
+                            genreName = current.selectedGenre,
+                            page = requestedSkip.coerceAtLeast(1),
+                        )
+                    } ?: error("TMDB streaming discover timed out")
+                } else if (server != null) {
                     ServerCatalog.page(server, skip = requestedSkip)
                 } else {
+                    val catalog = checkNotNull(selectedCatalog)
                     fetchCatalogPage(
-                        manifestUrl = selectedCatalog.manifestUrl,
-                        type = selectedCatalog.type,
-                        catalogId = selectedCatalog.catalogId,
+                        manifestUrl = catalog.manifestUrl,
+                        type = catalog.type,
+                        catalogId = catalog.catalogId,
                         genre = current.selectedGenre,
                         skip = requestedSkip.takeIf { it > 0 },
                         forceRefresh = forceRefresh,
@@ -563,7 +1170,13 @@ object SearchRepository {
             }.fold(
                 onSuccess = { page ->
                     val latest = _discoverUiState.value
-                    if (latest.selectedCatalogKey != selectedCatalog.key || latest.selectedGenre != current.selectedGenre) {
+                    if (sequence != discoverRequestSequence ||
+                        latest.selectedCatalogKey != selectedCatalog?.key ||
+                        latest.selectedGenre != current.selectedGenre ||
+                        latest.selectedStreamingProviders != current.selectedStreamingProviders ||
+                        latest.myStreamingProviders != current.myStreamingProviders ||
+                        latest.streamingOfferFilter != current.streamingOfferFilter
+                    ) {
                         return@fold
                     }
                     val mergedItems = if (reset) {
@@ -577,7 +1190,9 @@ object SearchRepository {
                         }
                         items.withCustomPosterUrls(pattern)
                     }
-                    val supportsPagination = selectedCatalog.supportsPagination || page.rawItemCount >= CATALOG_PAGE_SIZE
+                    val supportsPagination = streamingMediaType != null ||
+                        selectedCatalog?.supportsPagination == true ||
+                        page.rawItemCount >= CATALOG_PAGE_SIZE
                     val loadedNewItems = reset || mergedItems.size > latest.items.size
                     val paginationState = nextCatalogPaginationState(
                         supportsPagination = supportsPagination,
@@ -587,36 +1202,55 @@ object SearchRepository {
                         consecutiveDuplicatePages = if (reset) 0 else latest.consecutiveDuplicatePages,
                     )
                     log.d {
-                        "Discover response catalogKey=${selectedCatalog.key} returned=${page.items.size} " +
+                        "Discover response catalogKey=${selectedCatalog?.key ?: "tmdb-discover"} returned=${page.items.size} " +
                             "merged=${mergedItems.size} rawItemCount=${page.rawItemCount} nextSkip=${page.nextSkip} " +
                             "sample=${page.items.previewNames()}"
                     }
                     _discoverUiState.value = latest.copy(
                         items = mergedItems,
                         isLoading = false,
-                        nextSkip = paginationState.nextSkip,
+                        nextSkip = if (reset && mergedItems.isEmpty()) null else paginationState.nextSkip,
                         consecutiveDuplicatePages = paginationState.consecutiveDuplicatePages,
-                        emptyStateReason = if (mergedItems.isEmpty()) DiscoverEmptyStateReason.NoResults else null,
+                        emptyStateReason = if (mergedItems.isEmpty()) {
+                            if (streamingMediaType != null) {
+                                DiscoverEmptyStateReason.StreamingFilterNoResults
+                            } else {
+                                DiscoverEmptyStateReason.NoResults
+                            }
+                        } else {
+                            null
+                        },
                         errorMessage = null,
                     )
                 },
                 onFailure = { error ->
                     if (error is CancellationException) {
                         log.d {
-                            "Discover request cancelled catalogKey=${selectedCatalog.key} addon=${selectedCatalog.addonName} " +
-                                "type=${selectedCatalog.type} catalogId=${selectedCatalog.catalogId} " +
+                            "Discover request cancelled catalogKey=${selectedCatalog?.key ?: "tmdb-discover"} addon=${selectedCatalog?.addonName ?: "tmdb"} " +
+                                "type=${selectedCatalog?.type ?: streamingMediaType?.value} catalogId=${selectedCatalog?.catalogId.orEmpty()} " +
                                 "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip"
+                        }
+                        if (sequence == discoverRequestSequence) {
+                            // No replacement request owns the state: settle the spinner
+                            // instead of leaving the grid loading forever.
+                            _discoverUiState.value = _discoverUiState.value.copy(isLoading = false)
                         }
                         return@fold
                     }
 
                     val latest = _discoverUiState.value
-                    if (latest.selectedCatalogKey != selectedCatalog.key || latest.selectedGenre != current.selectedGenre) {
+                    if (sequence != discoverRequestSequence ||
+                        latest.selectedCatalogKey != selectedCatalog?.key ||
+                        latest.selectedGenre != current.selectedGenre ||
+                        latest.selectedStreamingProviders != current.selectedStreamingProviders ||
+                        latest.myStreamingProviders != current.myStreamingProviders ||
+                        latest.streamingOfferFilter != current.streamingOfferFilter
+                    ) {
                         return@fold
                     }
                     log.e(error) {
-                        "Discover request failed catalogKey=${selectedCatalog.key} addon=${selectedCatalog.addonName} " +
-                            "type=${selectedCatalog.type} catalogId=${selectedCatalog.catalogId} " +
+                        "Discover request failed catalogKey=${selectedCatalog?.key ?: "tmdb-discover"} addon=${selectedCatalog?.addonName ?: "tmdb"} " +
+                            "type=${selectedCatalog?.type ?: streamingMediaType?.value} catalogId=${selectedCatalog?.catalogId.orEmpty()} " +
                             "genre=${current.selectedGenre ?: "<all>"} skip=$requestedSkip url=$requestUrl"
                     }
                     _discoverUiState.value = latest.copy(

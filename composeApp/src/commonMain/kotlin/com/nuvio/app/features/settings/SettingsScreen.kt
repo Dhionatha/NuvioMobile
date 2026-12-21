@@ -691,6 +691,10 @@ private fun MobileSettingsScreen(
                     onCollectionsClick = onCollectionsClick,
                     onContinueWatchingClick = onContinueWatchingClick,
                     onPosterCustomizationClick = { onPageChange(SettingsPage.PosterCustomization) },
+                    onDiscoverClick = { onPageChange(SettingsPage.Discover) },
+                )
+                SettingsPage.Discover -> discoverSettingsContent(
+                    isTablet = false,
                 )
                 SettingsPage.About -> aboutSettingsContent(
                     isTablet = false,
@@ -1100,6 +1104,10 @@ private fun TabletSettingsScreen(
                         onCollectionsClick = onCollectionsClick,
                         onContinueWatchingClick = { openInlinePage(SettingsPage.ContinueWatching) },
                         onPosterCustomizationClick = { openInlinePage(SettingsPage.PosterCustomization) },
+                        onDiscoverClick = { openInlinePage(SettingsPage.Discover) },
+                    )
+                    SettingsPage.Discover -> discoverSettingsContent(
+                        isTablet = true,
                     )
                     SettingsPage.About -> aboutSettingsContent(
                         isTablet = true,

@@ -1,5 +1,12 @@
 package com.nuvio.app.features.tmdb
 
+/** How often provider offer classifications are re-derived from TMDB when enabled. */
+enum class ProviderOfferAutoUpdate {
+    MANUAL,
+    DAILY,
+    WEEKLY,
+}
+
 data class TmdbSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
@@ -16,4 +23,5 @@ data class TmdbSettings(
     val useMoreLikeThis: Boolean = true,
     val useCollections: Boolean = true,
     val useWatchProviders: Boolean = true,
+    val providerOfferAutoUpdate: ProviderOfferAutoUpdate = ProviderOfferAutoUpdate.DAILY,
 )

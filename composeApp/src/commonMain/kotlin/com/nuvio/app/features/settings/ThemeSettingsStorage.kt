@@ -18,6 +18,10 @@ internal expect object ThemeSettingsStorage {
     fun saveNavBarStyle(styleKey: String)
     fun loadNavBarGlowEnabled(): Boolean?
     fun saveNavBarGlowEnabled(enabled: Boolean)
+    fun loadStreamingServicesEnabled(): Boolean?
+    fun saveStreamingServicesEnabled(enabled: Boolean)
+    fun loadStreamingServicesLayout(): String?
+    fun saveStreamingServicesLayout(layoutKey: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }
