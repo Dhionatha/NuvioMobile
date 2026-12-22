@@ -33,7 +33,37 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Sync stable channel
-        run: ./scripts/upstream-sync.sh --channel stable
+        id: sync
+        run: |
+          before="$(git rev-parse HEAD)"
+          ./scripts/upstream-sync.sh --channel stable --no-push
+          after="$(git rev-parse HEAD)"
+          if [[ "${before}" == "${after}" ]]; then
+            echo "main already matches its upstream base; skipping the build gate."
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "New commits merged into main; building before pushing."
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Set up Java for build gate
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle for build gate
+        if: steps.sync.outputs.changed == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build gate
+        if: steps.sync.outputs.changed == 'true'
+        run: ./gradlew :androidApp:assembleFullDebug --stacktrace
+
+      - name: Push merged main
+        if: steps.sync.outputs.changed == 'true'
+        run: git push origin HEAD:main
 
       - name: Detect release for the current stable version
         id: version
@@ -91,15 +121,34 @@ jobs:
         id: sync
         run: |
           before="$(git rev-parse HEAD)"
-          ./scripts/upstream-sync.sh --channel beta
+          ./scripts/upstream-sync.sh --channel beta --no-push
           after="$(git rev-parse HEAD)"
           if [[ "${before}" == "${after}" ]]; then
             echo "dev already matches its upstream base; skipping the dev release check."
             echo "changed=false" >> "${GITHUB_OUTPUT}"
           else
-            echo "New commits merged into dev; dispatching the dev release check."
+            echo "New commits merged into dev; building before pushing."
             echo "changed=true" >> "${GITHUB_OUTPUT}"
           fi
+
+      - name: Set up Java for build gate
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle for build gate
+        if: steps.sync.outputs.changed == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build gate
+        if: steps.sync.outputs.changed == 'true'
+        run: ./gradlew :androidApp:assembleFullDebug --stacktrace
+
+      - name: Push merged dev
+        if: steps.sync.outputs.changed == 'true'
+        run: git push origin HEAD:dev
 
       - name: Dispatch the dev release check
         if: steps.sync.outputs.changed == 'true'

@@ -175,6 +175,14 @@ merge_if_needed() {
         git merge --abort 2>/dev/null || true
         fail "conflict while merging $ref (${conflicts:-unknown files}). Resolve manually with: git merge $ref"
     fi
+
+    # The fork's README always wins: upstream edits to it are dropped from the merge commit
+    # so the fork branding survives every sync without manual intervention.
+    if git cat-file -e "HEAD^1:README.md" 2>/dev/null && ! git diff --quiet HEAD^1 HEAD -- README.md; then
+        git restore --source=HEAD^1 --staged --worktree README.md
+        git commit --amend --no-edit >/dev/null
+        echo "Kept fork README.md over the merged version from $ref."
+    fi
 }
 
 remote_branch="$ORIGIN_REMOTE/$current_branch"
