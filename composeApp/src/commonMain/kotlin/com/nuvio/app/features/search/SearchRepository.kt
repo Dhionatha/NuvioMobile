@@ -296,7 +296,8 @@ object SearchRepository {
 
     /** Discover streaming is shown only while both the per-screen toggle and the TMDB master switch are on. */
     private fun effectiveStreamingServicesEnabled(): Boolean =
-        ThemeSettingsRepository.streamingServicesMasterEnabled.value &&
+        TmdbSettingsRepository.snapshot().enabled &&
+            ThemeSettingsRepository.streamingServicesMasterEnabled.value &&
             ThemeSettingsRepository.streamingServicesEnabled.value
 
     fun onStreamingServicesEnabledChanged() {

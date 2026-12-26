@@ -49,7 +49,7 @@ object ThemeSettingsRepository {
     private val _streamingServicesLayout = MutableStateFlow(StreamingServicesLayout.SHEET)
     val streamingServicesLayout: StateFlow<StreamingServicesLayout> = _streamingServicesLayout.asStateFlow()
 
-    private val _streamingServicesMasterEnabled = MutableStateFlow(true)
+    private val _streamingServicesMasterEnabled = MutableStateFlow(false)
     val streamingServicesMasterEnabled: StateFlow<Boolean> = _streamingServicesMasterEnabled.asStateFlow()
 
     private val _streamingServicesEnabledLibrary = MutableStateFlow(true)
@@ -86,7 +86,7 @@ object ThemeSettingsRepository {
         _navBarStyle.value = NavBarStyle.ADAPTIVE
         _streamingServicesEnabled.value = true
         _streamingServicesLayout.value = StreamingServicesLayout.SHEET
-        _streamingServicesMasterEnabled.value = true
+        _streamingServicesMasterEnabled.value = false
         _streamingServicesEnabledLibrary.value = true
         _streamingServicesLayoutLibrary.value = StreamingServicesLayout.SHEET
     }
@@ -118,7 +118,7 @@ object ThemeSettingsRepository {
         _streamingServicesEnabled.value = ThemeSettingsStorage.loadStreamingServicesEnabled() ?: true
         _streamingServicesLayout.value =
             StreamingServicesLayout.fromKey(ThemeSettingsStorage.loadStreamingServicesLayout())
-        _streamingServicesMasterEnabled.value = ThemeSettingsStorage.loadStreamingServicesMasterEnabled() ?: true
+        _streamingServicesMasterEnabled.value = ThemeSettingsStorage.loadStreamingServicesMasterEnabled() ?: false
         _streamingServicesEnabledLibrary.value = ThemeSettingsStorage.loadStreamingServicesEnabledLibrary() ?: true
         _streamingServicesLayoutLibrary.value =
             StreamingServicesLayout.fromKey(ThemeSettingsStorage.loadStreamingServicesLayoutLibrary())

@@ -107,7 +107,10 @@ internal fun LazyListScope.tmdbSettingsContent(
                     description = stringResource(Res.string.settings_tmdb_enable_enrichment_description),
                     checked = settings.enabled,
                     isTablet = isTablet,
-                    onCheckedChange = TmdbSettingsRepository::setEnabled,
+                    onCheckedChange = { value ->
+                        TmdbSettingsRepository.setEnabled(value)
+                        SearchRepository.onStreamingServicesEnabledChanged()
+                    },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 TmdbApiKeyRow(
@@ -258,7 +261,10 @@ internal fun LazyListScope.tmdbSettingsContent(
             isTablet = isTablet,
         ) {
             SettingsGroup(isTablet = isTablet) {
-                TmdbStreamingMasterSwitchRow(isTablet = isTablet)
+                TmdbStreamingMasterSwitchRow(
+                    isTablet = isTablet,
+                    enabled = enrichmentControlsEnabled,
+                )
             }
         }
     }
@@ -294,12 +300,16 @@ internal fun LazyListScope.tmdbSettingsContent(
 }
 
 @Composable
-private fun TmdbStreamingMasterSwitchRow(isTablet: Boolean) {
+private fun TmdbStreamingMasterSwitchRow(
+    isTablet: Boolean,
+    enabled: Boolean,
+) {
     val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
     SettingsSwitchRow(
         title = stringResource(Res.string.settings_tmdb_streaming_master_title),
         description = stringResource(Res.string.settings_tmdb_streaming_master_description),
         checked = masterEnabled,
+        enabled = enabled,
         isTablet = isTablet,
         onCheckedChange = { value ->
             ThemeSettingsRepository.setStreamingServicesMasterEnabled(value)
@@ -315,6 +325,8 @@ private fun TmdbProviderClassificationContent(
     enabled: Boolean,
 ) {
     val progress by SearchRepository.providerClassificationProgress.collectAsStateWithLifecycle()
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    val sectionEnabled = enabled && masterEnabled
     val padding = if (isTablet) 20.dp else 16.dp
 
     SettingsGroup(isTablet = isTablet) {
@@ -343,7 +355,7 @@ private fun TmdbProviderClassificationContent(
                                 },
                             ),
                             selected = settings.providerOfferAutoUpdate == update,
-                            enabled = enabled,
+                            enabled = sectionEnabled,
                             onClick = {
                                 TmdbSettingsRepository.setProviderOfferAutoUpdate(update)
                                 SearchRepository.onProviderClassificationSettingChanged()
@@ -380,7 +392,7 @@ private fun TmdbProviderClassificationContent(
                 } else {
                     Button(
                         onClick = { SearchRepository.refreshProviderClassification() },
-                        enabled = enabled,
+                        enabled = sectionEnabled,
                     ) {
                         Text(text = stringResource(Res.string.settings_tmdb_provider_update_now))
                     }
@@ -431,6 +443,8 @@ private fun TmdbMyServicesSectionContent(
 ) {
     val options by SearchRepository.streamingProviderOptions.collectAsStateWithLifecycle()
     val myServices by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    val sectionEnabled = enabled && masterEnabled
 
     LaunchedEffect(Unit) {
         SearchRepository.ensureStreamingProviderOptions()
@@ -465,7 +479,7 @@ private fun TmdbMyServicesSectionContent(
                     name = provider.name,
                     logo = provider.logo,
                     checked = provider.id in myServices,
-                    enabled = enabled,
+                    enabled = sectionEnabled,
                     onCheckedChange = { SearchRepository.toggleMyStreamingService(provider.id) },
                 )
             }
