@@ -41,6 +41,7 @@ import nuvio.composeapp.generated.resources.settings_discover_streaming_services
 import nuvio.composeapp.generated.resources.settings_discover_streaming_services_enabled_title
 import nuvio.composeapp.generated.resources.settings_layout_discover_description
 import nuvio.composeapp.generated.resources.settings_layout_discover_section
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 internal fun LazyListScope.discoverSettingsContent(
@@ -49,6 +50,8 @@ internal fun LazyListScope.discoverSettingsContent(
     item {
         var showLayoutDialog by rememberSaveable { mutableStateOf(false) }
         val servicesEnabled by ThemeSettingsRepository.streamingServicesEnabled.collectAsStateWithLifecycle()
+        val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+        val effectiveEnabled = masterEnabled && servicesEnabled
         val servicesLayout by ThemeSettingsRepository.streamingServicesLayout.collectAsStateWithLifecycle()
         SettingsSection(
             title = stringResource(Res.string.settings_layout_discover_section),
@@ -77,27 +80,27 @@ internal fun LazyListScope.discoverSettingsContent(
                                     Res.string.settings_discover_streaming_layout_sheet_title
                             },
                         ),
-                        enabled = servicesEnabled,
+                        enabled = effectiveEnabled,
                         isTablet = false,
                         onClick = { showLayoutDialog = true },
                     )
                 } else {
-                    DiscoverLayoutOptionRow(
+                    StreamingLayoutOptionRow(
                         title = stringResource(Res.string.settings_discover_streaming_layout_rail_title),
                         description = stringResource(Res.string.settings_discover_streaming_layout_rail_description),
                         selected = servicesLayout == StreamingServicesLayout.RAIL,
-                        enabled = servicesEnabled,
+                        enabled = effectiveEnabled,
                         isTablet = isTablet,
                         onClick = {
                             ThemeSettingsRepository.setStreamingServicesLayout(StreamingServicesLayout.RAIL)
                         },
                     )
                     SettingsGroupDivider(isTablet = isTablet)
-                    DiscoverLayoutOptionRow(
+                    StreamingLayoutOptionRow(
                         title = stringResource(Res.string.settings_discover_streaming_layout_sheet_title),
                         description = stringResource(Res.string.settings_discover_streaming_layout_sheet_description),
                         selected = servicesLayout == StreamingServicesLayout.SHEET,
-                        enabled = servicesEnabled,
+                        enabled = effectiveEnabled,
                         isTablet = isTablet,
                         onClick = {
                             ThemeSettingsRepository.setStreamingServicesLayout(StreamingServicesLayout.SHEET)
@@ -107,8 +110,10 @@ internal fun LazyListScope.discoverSettingsContent(
             }
         }
         if (showLayoutDialog && !isTablet) {
-            DiscoverStreamingLayoutDialog(
+            StreamingServicesLayoutDialog(
                 selectedLayout = servicesLayout,
+                descriptionRes = Res.string.settings_layout_discover_description,
+                railDescriptionRes = Res.string.settings_discover_streaming_layout_rail_description,
                 onLayoutSelected = { layout ->
                     ThemeSettingsRepository.setStreamingServicesLayout(layout)
                     showLayoutDialog = false
@@ -121,8 +126,10 @@ internal fun LazyListScope.discoverSettingsContent(
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun DiscoverStreamingLayoutDialog(
+internal fun StreamingServicesLayoutDialog(
     selectedLayout: StreamingServicesLayout,
+    descriptionRes: StringResource,
+    railDescriptionRes: StringResource,
     onLayoutSelected: (StreamingServicesLayout) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -132,7 +139,7 @@ private fun DiscoverStreamingLayoutDialog(
         title = stringResource(Res.string.settings_discover_streaming_layout_title),
     ) {
         Text(
-            text = stringResource(Res.string.settings_layout_discover_description),
+            text = stringResource(descriptionRes),
             style = MaterialTheme.typography.bodyMedium,
             color = tokens.colors.textSecondary,
         )
@@ -164,7 +171,7 @@ private fun DiscoverStreamingLayoutDialog(
                         text = stringResource(
                             when (layout) {
                                 StreamingServicesLayout.RAIL ->
-                                    Res.string.settings_discover_streaming_layout_rail_description
+                                    railDescriptionRes
                                 StreamingServicesLayout.SHEET ->
                                     Res.string.settings_discover_streaming_layout_sheet_description
                             },
@@ -185,7 +192,7 @@ private fun DiscoverStreamingLayoutDialog(
 }
 
 @Composable
-private fun DiscoverLayoutOptionRow(
+internal fun StreamingLayoutOptionRow(
     title: String,
     description: String,
     selected: Boolean,

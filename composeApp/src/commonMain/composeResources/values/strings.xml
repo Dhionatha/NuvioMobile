@@ -1823,6 +1823,13 @@
     <string name="settings_discover_streaming_layout_rail_description">Services appear in a scrolling row on the Discover screen.</string>
     <string name="settings_discover_streaming_layout_sheet_title">Sheet</string>
     <string name="settings_discover_streaming_layout_sheet_description">Services appear in a floating sheet opened by the filter button.</string>
+    <string name="settings_layout_library_section">Library</string>
+    <string name="settings_layout_library_description">Choose how streaming services appear in Library.</string>
+    <string name="settings_library_streaming_services_enabled_title">Streaming Services in Library</string>
+    <string name="settings_library_streaming_services_enabled_description">Show streaming service filters on the Library screen.</string>
+    <string name="settings_library_streaming_layout_rail_description">Services appear in a scrolling row on the Library screen.</string>
+    <string name="settings_tmdb_streaming_master_title">Streaming services</string>
+    <string name="settings_tmdb_streaming_master_description">When off, streaming service filters are hidden on Discover and Library regardless of their individual settings in Layout.</string>
     <string name="discover_offer_my_services">My services</string>
     <string name="discover_offer_subscription">Subscriptions</string>
     <string name="discover_offer_rent_buy">Rent/Buy</string>
@@ -2196,6 +2203,10 @@
     <string name="home_catalog_default_title">%1$s - %2$s</string>
     <string name="library_empty_message">Saved titles will appear here after you tap Save on a details screen.</string>
     <string name="library_empty_title">Your library is empty</string>
+    <string name="library_streaming_no_matches_title">No matches on these services</string>
+    <string name="library_streaming_no_matches_message">None of your saved titles is available on the selected streaming services. Clear the streaming filter to see your whole library.</string>
+    <string name="library_streaming_loading_progress">Checking streaming services… %1$d/%2$d</string>
+    <string name="library_streaming_toggle_filters">Toggle streaming services filter</string>
     <string name="library_filter_all_types">All Types</string>
     <string name="library_filter_genre">Genre</string>
     <string name="library_filter_list">Select List</string>

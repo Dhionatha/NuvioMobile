@@ -43,6 +43,8 @@ import com.nuvio.app.features.tmdb.normalizeLanguage
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_label
+import nuvio.composeapp.generated.resources.settings_tmdb_streaming_master_description
+import nuvio.composeapp.generated.resources.settings_tmdb_streaming_master_title
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_override_description
 import nuvio.composeapp.generated.resources.settings_tmdb_enable_enrichment
 import nuvio.composeapp.generated.resources.settings_tmdb_enable_enrichment_description
@@ -252,6 +254,17 @@ internal fun LazyListScope.tmdbSettingsContent(
 
     item {
         SettingsSection(
+            title = stringResource(Res.string.settings_tmdb_streaming_master_title),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                TmdbStreamingMasterSwitchRow(isTablet = isTablet)
+            }
+        }
+    }
+
+    item {
+        SettingsSection(
             title = stringResource(Res.string.settings_tmdb_my_services_title),
             isTablet = isTablet,
         ) {
@@ -278,6 +291,21 @@ internal fun LazyListScope.tmdbSettingsContent(
             )
         }
     }
+}
+
+@Composable
+private fun TmdbStreamingMasterSwitchRow(isTablet: Boolean) {
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    SettingsSwitchRow(
+        title = stringResource(Res.string.settings_tmdb_streaming_master_title),
+        description = stringResource(Res.string.settings_tmdb_streaming_master_description),
+        checked = masterEnabled,
+        isTablet = isTablet,
+        onCheckedChange = { value ->
+            ThemeSettingsRepository.setStreamingServicesMasterEnabled(value)
+            SearchRepository.onStreamingServicesEnabledChanged()
+        },
+    )
 }
 
 @Composable

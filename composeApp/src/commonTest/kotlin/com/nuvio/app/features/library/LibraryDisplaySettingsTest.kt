@@ -1,5 +1,8 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.features.collection.StreamingOfferFilter
+import com.nuvio.app.features.details.MetaWatchProvider
+import com.nuvio.app.features.details.WatchProviderAccessType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -270,6 +273,264 @@ class LibraryDisplaySettingsTest {
         assertEquals(null, missing.selectedGenre)
         assertEquals(null, missing.selectedYear)
         assertEquals(listOf("a", "b", "c", "d"), missing.entries.map { it.item.id })
+    }
+
+    @Test
+    fun `vertical projection filters by streaming providers and offer facets`() {
+        val netflix = item("a-netflix")
+        val rentOnly = item("b-rent")
+        val otherService = item("c-other")
+        val unknown = item("d-unknown")
+        val section = LibrarySection(
+            type = "local",
+            displayTitle = "Library",
+            items = listOf(netflix, rentOnly, otherService, unknown),
+        )
+        val providersByKey = mapOf(
+            libraryDisplayItemKey(netflix) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(rentOnly) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.RENT)),
+            ),
+            libraryDisplayItemKey(otherService) to listOf(
+                MetaWatchProvider(99, "Other", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            // Proven-empty: TMDB answered with zero offers in the region.
+            libraryDisplayItemKey(unknown) to emptyList(),
+        )
+        fun projectionFor(
+            selected: Set<Int>,
+            offer: StreamingOfferFilter,
+            myServices: Set<Int> = emptySet(),
+            pendingKeys: Set<String> = emptySet(),
+        ) = buildLibraryVerticalProjection(
+            sections = listOf(section),
+            sourceMode = LibrarySourceMode.LOCAL,
+            selectedSectionKey = null,
+            selectedType = null,
+            sortOption = LibrarySortOption.TITLE_ASC,
+            selectedStreamingProviders = selected,
+            streamingOfferFilter = offer,
+            myStreamingProviders = myServices,
+            streamingProvidersByKey = providersByKey,
+            streamingPendingKeys = pendingKeys,
+        ).entries.map { it.item.id }
+
+        // Settled items without provider data (d-unknown) no longer match once settled.
+        assertEquals(listOf("a-netflix", "b-rent"), projectionFor(setOf(8), StreamingOfferFilter.ALL))
+        // Pending items stay visible while their providers are being fetched.
+        assertEquals(
+            listOf("a-netflix", "b-rent", "d-unknown"),
+            projectionFor(setOf(8), StreamingOfferFilter.ALL, pendingKeys = setOf(libraryDisplayItemKey(unknown))),
+        )
+        // Facet-only filtering matches the offer type across every provider.
+        assertEquals(listOf("a-netflix", "c-other"), projectionFor(emptySet(), StreamingOfferFilter.SUBSCRIPTION))
+        assertEquals(listOf("b-rent"), projectionFor(setOf(8), StreamingOfferFilter.RENT_BUY))
+        // My services scopes to the user's services; empty my-services falls back to no filtering.
+        assertEquals(listOf("c-other"), projectionFor(emptySet(), StreamingOfferFilter.MY_SERVICES, myServices = setOf(99)))
+        assertEquals(
+            listOf("a-netflix", "b-rent", "c-other", "d-unknown"),
+            projectionFor(emptySet(), StreamingOfferFilter.MY_SERVICES),
+        )
+    }
+
+    @Test
+    fun `vertical facets follow streaming only after provider data settles`() {
+        val netflix = item("a-netflix", releaseInfo = "2020").copy(genres = listOf("Drama"))
+        val rentOnly = item("b-rent", releaseInfo = "2020").copy(genres = listOf("Comedy"))
+        val otherService = item("c-other", releaseInfo = "2019").copy(genres = listOf("Drama"))
+        val unknown = item("d-unknown", releaseInfo = "2018").copy(genres = listOf("Horror"))
+        val unmatchedSeries = item("e-series", type = "series", releaseInfo = "2019").copy(genres = listOf("Drama"))
+        val section = LibrarySection(
+            type = "local",
+            displayTitle = "Library",
+            items = listOf(netflix, rentOnly, otherService, unknown, unmatchedSeries),
+        )
+        val providersByKey = mapOf(
+            libraryDisplayItemKey(netflix) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(rentOnly) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.RENT)),
+            ),
+            libraryDisplayItemKey(otherService) to listOf(
+                MetaWatchProvider(99, "Other", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(unknown) to emptyList(),
+            libraryDisplayItemKey(unmatchedSeries) to emptyList(),
+        )
+        val allKeys = listOf(netflix, rentOnly, otherService, unknown, unmatchedSeries)
+            .map(::libraryDisplayItemKey)
+            .toSet()
+        fun projectionFor(
+            pendingKeys: Set<String>,
+            selectedGenre: String? = null,
+            selectedType: String? = null,
+        ) = buildLibraryVerticalProjection(
+            sections = listOf(section),
+            sourceMode = LibrarySourceMode.LOCAL,
+            selectedSectionKey = null,
+            selectedType = selectedType,
+            sortOption = LibrarySortOption.TITLE_ASC,
+            selectedGenre = selectedGenre,
+            selectedStreamingProviders = setOf(8),
+            streamingOfferFilter = StreamingOfferFilter.ALL,
+            streamingProvidersByKey = providersByKey,
+            streamingPendingKeys = pendingKeys,
+        )
+
+        // While providers are still loading, facets keep their pre-streaming shape.
+        val pending = projectionFor(pendingKeys = allKeys)
+        assertEquals(listOf("movie", "series"), pending.availableTypes)
+        assertEquals(
+            listOf("Comedy" to 1, "Drama" to 3, "Horror" to 1),
+            pending.availableGenres.map { it.key to it.count },
+        )
+        assertEquals(
+            listOf("a-netflix", "b-rent", "c-other", "d-unknown", "e-series"),
+            pending.entries.map { it.item.id },
+        )
+
+        // Once settled, facets only advertise types/genres/years present on the selected service.
+        val settled = projectionFor(pendingKeys = emptySet())
+        assertEquals(listOf("movie"), settled.availableTypes)
+        assertEquals(
+            listOf("Comedy" to 1, "Drama" to 1),
+            settled.availableGenres.map { it.key to it.count },
+        )
+        assertEquals(listOf("2020" to 2), settled.availableYears.map { it.key to it.count })
+        assertEquals(mapOf("movie" to 2), settled.typeCounts)
+        assertEquals(2, settled.allTypesCount)
+        assertEquals(listOf("a-netflix", "b-rent"), settled.entries.map { it.item.id })
+
+        // A genre or type with no settled match resets to All instead of yielding an empty grid.
+        val reset = projectionFor(pendingKeys = emptySet(), selectedGenre = "Horror")
+        assertEquals(null, reset.selectedGenre)
+        assertEquals(listOf("a-netflix", "b-rent"), reset.entries.map { it.item.id })
+        val resetType = projectionFor(pendingKeys = emptySet(), selectedType = "series")
+        assertEquals(null, resetType.selectedType)
+        assertEquals(listOf("a-netflix", "b-rent"), resetType.entries.map { it.item.id })
+    }
+
+    @Test
+    fun `tapping the active facet deselects back to Todos`() {
+        // Engaging from rest selects the tapped facet.
+        assertEquals(
+            true to StreamingOfferFilter.ALL,
+            libraryStreamingFacetTap(engaged = false, currentFacet = StreamingOfferFilter.ALL, tapped = StreamingOfferFilter.ALL),
+        )
+        assertEquals(
+            true to StreamingOfferFilter.SUBSCRIPTION,
+            libraryStreamingFacetTap(engaged = false, currentFacet = StreamingOfferFilter.ALL, tapped = StreamingOfferFilter.SUBSCRIPTION),
+        )
+        // Tapping the active facet again deselects: disengaged and back to Todos.
+        assertEquals(
+            false to StreamingOfferFilter.ALL,
+            libraryStreamingFacetTap(engaged = true, currentFacet = StreamingOfferFilter.SUBSCRIPTION, tapped = StreamingOfferFilter.SUBSCRIPTION),
+        )
+        assertEquals(
+            false to StreamingOfferFilter.ALL,
+            libraryStreamingFacetTap(engaged = true, currentFacet = StreamingOfferFilter.ALL, tapped = StreamingOfferFilter.ALL),
+        )
+        // Tapping a different facet while engaged just switches to it.
+        assertEquals(
+            true to StreamingOfferFilter.FREE,
+            libraryStreamingFacetTap(engaged = true, currentFacet = StreamingOfferFilter.SUBSCRIPTION, tapped = StreamingOfferFilter.FREE),
+        )
+    }
+
+    @Test
+    fun `engaged Todos hides proven-empty items but never unknown ones`() {
+        val netflix = item("a-netflix")
+        val provenEmpty = item("b-unreleased")
+        val unknown = item("c-unknown")
+        val section = LibrarySection(
+            type = "local",
+            displayTitle = "Library",
+            items = listOf(netflix, provenEmpty, unknown),
+        )
+        // No entry for unknown: no TMDB id / failed fetch settled without proving anything.
+        val providersByKey = mapOf(
+            libraryDisplayItemKey(netflix) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(provenEmpty) to emptyList(),
+        )
+        fun projectionFor(engaged: Boolean, selected: Set<Int> = emptySet()) = buildLibraryVerticalProjection(
+            sections = listOf(section),
+            sourceMode = LibrarySourceMode.LOCAL,
+            selectedSectionKey = null,
+            selectedType = null,
+            sortOption = LibrarySortOption.TITLE_ASC,
+            selectedStreamingProviders = selected,
+            streamingOfferFilter = StreamingOfferFilter.ALL,
+            streamingEngaged = engaged,
+            streamingProvidersByKey = providersByKey,
+        ).entries.map { it.item.id }
+
+        // Disengaged Todos is the untouched library: everything shows.
+        assertEquals(listOf("a-netflix", "b-unreleased", "c-unknown"), projectionFor(engaged = false))
+        // Engaged Todos (no provider picked) means "available somewhere": the proven-empty
+        // item leaves the filtered grid, the unknown one stays because nothing was proven.
+        assertEquals(listOf("a-netflix", "c-unknown"), projectionFor(engaged = true))
+        // With a provider picked, unknown items still stay visible.
+        assertEquals(listOf("a-netflix", "c-unknown"), projectionFor(engaged = false, selected = setOf(8)))
+
+        val horizontal = filterLibrarySectionsByStreaming(
+            sections = listOf(section),
+            selectedProviders = emptySet(),
+            offerFilter = StreamingOfferFilter.ALL,
+            myServices = emptySet(),
+            providersByKey = providersByKey,
+            pendingKeys = emptySet(),
+            engaged = true,
+        )
+        assertEquals(listOf("a-netflix", "c-unknown"), horizontal.single().items.map { it.id })
+    }
+
+    @Test
+    fun `horizontal section streaming filter drops empty sections`() {
+        val netflix = item("a-netflix")
+        val otherService = item("c-other")
+        val rentOnly = item("b-rent", type = "series")
+        val providersByKey = mapOf(
+            libraryDisplayItemKey(netflix) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(otherService) to listOf(
+                MetaWatchProvider(99, "Other", accessTypes = listOf(WatchProviderAccessType.SUBSCRIPTION)),
+            ),
+            libraryDisplayItemKey(rentOnly) to listOf(
+                MetaWatchProvider(8, "Netflix", accessTypes = listOf(WatchProviderAccessType.RENT)),
+            ),
+        )
+        val sections = listOf(
+            LibrarySection(type = "movie", displayTitle = "Movies", items = listOf(netflix, otherService)),
+            LibrarySection(type = "series", displayTitle = "Series", items = listOf(rentOnly)),
+        )
+
+        val filtered = filterLibrarySectionsByStreaming(
+            sections = sections,
+            selectedProviders = setOf(8),
+            offerFilter = StreamingOfferFilter.ALL,
+            myServices = emptySet(),
+            providersByKey = providersByKey,
+            pendingKeys = emptySet(),
+        )
+        assertEquals(listOf("movie", "series"), filtered.map { it.type })
+        assertEquals(listOf("a-netflix"), filtered.first().items.map { it.id })
+
+        val subscriptionsOnly = filterLibrarySectionsByStreaming(
+            sections = sections,
+            selectedProviders = setOf(8),
+            offerFilter = StreamingOfferFilter.SUBSCRIPTION,
+            myServices = emptySet(),
+            providersByKey = providersByKey,
+            pendingKeys = emptySet(),
+        )
+        assertEquals(listOf("movie"), subscriptionsOnly.map { it.type })
+        assertEquals(listOf("a-netflix"), subscriptionsOnly.first().items.map { it.id })
     }
 
     @Test

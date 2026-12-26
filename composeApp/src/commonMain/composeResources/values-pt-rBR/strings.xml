@@ -1806,6 +1806,13 @@
     <string name="settings_discover_streaming_layout_rail_description">Os serviços aparecem em uma fileira rolável na tela Descobrir.</string>
     <string name="settings_discover_streaming_layout_sheet_title">Sheet</string>
     <string name="settings_discover_streaming_layout_sheet_description">Os serviços aparecem em uma janela flutuante aberta pelo botão de filtros.</string>
+    <string name="settings_layout_library_section">Biblioteca</string>
+    <string name="settings_layout_library_description">Escolha como os serviços de streaming aparecem na Biblioteca.</string>
+    <string name="settings_library_streaming_services_enabled_title">Serviços de Streaming na Biblioteca</string>
+    <string name="settings_library_streaming_services_enabled_description">Mostrar os filtros de serviços de streaming na tela Biblioteca.</string>
+    <string name="settings_library_streaming_layout_rail_description">Os serviços aparecem em uma fileira rolável na tela Biblioteca.</string>
+    <string name="settings_tmdb_streaming_master_title">Serviços de streaming</string>
+    <string name="settings_tmdb_streaming_master_description">Quando desativado, os filtros de serviços de streaming ficam ocultos no Descobrir e na Biblioteca, independentemente das configurações individuais em Layout.</string>
     <string name="discover_offer_my_services">Meus Serviços</string>
     <string name="discover_offer_subscription">Assinaturas</string>
     <string name="discover_offer_rent_buy">Comprar/Alugar</string>
@@ -2179,6 +2186,10 @@
     <string name="home_catalog_default_title">%1$s - %2$s</string>
     <string name="library_empty_message">Títulos salvos aparecerão aqui após você tocar em Salvar em uma tela de detalhes.</string>
     <string name="library_empty_title">Sua biblioteca está vazia</string>
+    <string name="library_streaming_no_matches_title">Nada nesses serviços</string>
+    <string name="library_streaming_no_matches_message">Nenhum título salvo está disponível nos serviços de streaming selecionados. Limpe o filtro de streaming para ver toda a biblioteca.</string>
+    <string name="library_streaming_loading_progress">Verificando serviços de streaming… %1$d/%2$d</string>
+    <string name="library_streaming_toggle_filters">Alternar filtro de serviços de streaming</string>
     <string name="library_filter_all_types">Todos os tipos</string>
     <string name="library_filter_list">Selecionar lista</string>
     <string name="library_filter_sort">Ordenar biblioteca</string>

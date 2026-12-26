@@ -13,6 +13,9 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -24,7 +27,11 @@ import com.nuvio.app.core.i18n.localizedMediaTypeLabel
 import com.nuvio.app.core.poster.withCustomPosterUrl
 import com.nuvio.app.core.ui.NuvioDropdownChip
 import com.nuvio.app.core.ui.NuvioDropdownOption
+import com.nuvio.app.features.collection.StreamingOfferFilter
+import com.nuvio.app.features.details.MetaWatchProvider
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.search.StreamingProviderFilterRow
+import com.nuvio.app.features.settings.StreamingServicesLayout
 import com.nuvio.app.features.home.components.PosterGridRow
 import com.nuvio.app.features.home.components.PosterGridSkeletonRow
 import nuvio.composeapp.generated.resources.Res
@@ -35,6 +42,7 @@ import nuvio.composeapp.generated.resources.library_filter_sort
 import nuvio.composeapp.generated.resources.library_filter_type
 import nuvio.composeapp.generated.resources.library_filter_watched
 import nuvio.composeapp.generated.resources.library_filter_year
+import nuvio.composeapp.generated.resources.library_streaming_loading_progress
 import nuvio.composeapp.generated.resources.library_type_all
 import nuvio.composeapp.generated.resources.library_watched_filter_all
 import nuvio.composeapp.generated.resources.library_watched_filter_unwatched
@@ -61,6 +69,22 @@ internal fun LibrarySavedControls(
     onYearSelected: (String?) -> Unit,
     onWatchedFilterSelected: (LibraryWatchedFilter) -> Unit,
     onSortSelected: (LibrarySortOption) -> Unit,
+    streamingOptions: List<MetaWatchProvider> = emptyList(),
+    streamingSelectedIds: Set<Int> = emptySet(),
+    myStreamingProviders: Set<Int> = emptySet(),
+    streamingAvailable: Boolean = false,
+    streamingOfferFilter: StreamingOfferFilter = StreamingOfferFilter.ALL,
+    classifiedSubscriptionProviders: Set<Int> = emptySet(),
+    classifiedFreeProviders: Set<Int> = emptySet(),
+    classifiedRentBuyProviders: Set<Int> = emptySet(),
+    streamingAvailableProviderIds: Set<Int> = emptySet(),
+    streamingServicesEnabled: Boolean = false,
+    streamingEngaged: Boolean = false,
+    streamingServicesLayout: StreamingServicesLayout = StreamingServicesLayout.SHEET,
+    streamingFiltersExpanded: Boolean = true,
+    onStreamingProviderToggled: (Int) -> Unit = {},
+    onStreamingOfferFilterSelected: (StreamingOfferFilter) -> Unit = {},
+    streamingLoadingProgress: Pair<Int, Int>? = null,
     modifier: Modifier = Modifier,
 ) {
     val sortOptions = availableLibrarySortOptions(sourceMode)
@@ -71,6 +95,39 @@ internal fun LibrarySavedControls(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (
+            streamingServicesEnabled &&
+            streamingFiltersExpanded &&
+            streamingServicesLayout == StreamingServicesLayout.RAIL
+        ) {
+            StreamingProviderFilterRow(
+                options = streamingOptions,
+                selectedIds = streamingSelectedIds,
+                myServices = myStreamingProviders,
+                available = streamingAvailable,
+                offerFilter = streamingOfferFilter,
+                classifiedSubscriptionProviders = classifiedSubscriptionProviders,
+                classifiedFreeProviders = classifiedFreeProviders,
+                classifiedRentBuyProviders = classifiedRentBuyProviders,
+                availableProviderIdsForType = streamingAvailableProviderIds,
+                onToggle = onStreamingProviderToggled,
+                onOfferFilterSelected = onStreamingOfferFilterSelected,
+                highlightedOfferFilter = if (streamingEngaged) streamingOfferFilter else null,
+            )
+        }
+        streamingLoadingProgress?.let { (settled, total) ->
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LinearProgressIndicator(
+                    progress = { if (total <= 0) 0f else settled.toFloat() / total.toFloat() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = stringResource(Res.string.library_streaming_loading_progress, settled, total),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

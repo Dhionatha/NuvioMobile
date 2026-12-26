@@ -50,6 +50,15 @@ object ThemeSettingsRepository {
     private val _streamingServicesLayout = MutableStateFlow(StreamingServicesLayout.SHEET)
     val streamingServicesLayout: StateFlow<StreamingServicesLayout> = _streamingServicesLayout.asStateFlow()
 
+    private val _streamingServicesMasterEnabled = MutableStateFlow(true)
+    val streamingServicesMasterEnabled: StateFlow<Boolean> = _streamingServicesMasterEnabled.asStateFlow()
+
+    private val _streamingServicesEnabledLibrary = MutableStateFlow(true)
+    val streamingServicesEnabledLibrary: StateFlow<Boolean> = _streamingServicesEnabledLibrary.asStateFlow()
+
+    private val _streamingServicesLayoutLibrary = MutableStateFlow(StreamingServicesLayout.SHEET)
+    val streamingServicesLayoutLibrary: StateFlow<StreamingServicesLayout> = _streamingServicesLayoutLibrary.asStateFlow()
+
     private var hasLoaded = false
     private var observesMembership = false
 
@@ -78,6 +87,9 @@ object ThemeSettingsRepository {
         _navBarStyle.value = NavBarStyle.ADAPTIVE
         _streamingServicesEnabled.value = true
         _streamingServicesLayout.value = StreamingServicesLayout.SHEET
+        _streamingServicesMasterEnabled.value = true
+        _streamingServicesEnabledLibrary.value = true
+        _streamingServicesLayoutLibrary.value = StreamingServicesLayout.SHEET
     }
 
     fun applyProfileTheme(profileId: Int) {
@@ -102,6 +114,10 @@ object ThemeSettingsRepository {
         _streamingServicesEnabled.value = ThemeSettingsStorage.loadStreamingServicesEnabled() ?: true
         _streamingServicesLayout.value =
             StreamingServicesLayout.fromKey(ThemeSettingsStorage.loadStreamingServicesLayout())
+        _streamingServicesMasterEnabled.value = ThemeSettingsStorage.loadStreamingServicesMasterEnabled() ?: true
+        _streamingServicesEnabledLibrary.value = ThemeSettingsStorage.loadStreamingServicesEnabledLibrary() ?: true
+        _streamingServicesLayoutLibrary.value =
+            StreamingServicesLayout.fromKey(ThemeSettingsStorage.loadStreamingServicesLayoutLibrary())
     }
 
     fun setTheme(theme: AppTheme) {
@@ -174,6 +190,27 @@ object ThemeSettingsRepository {
         if (_streamingServicesLayout.value == layout) return
         _streamingServicesLayout.value = layout
         ThemeSettingsStorage.saveStreamingServicesLayout(layout.key)
+    }
+
+    fun setStreamingServicesMasterEnabled(enabled: Boolean) {
+        ensureLoaded()
+        if (_streamingServicesMasterEnabled.value == enabled) return
+        _streamingServicesMasterEnabled.value = enabled
+        ThemeSettingsStorage.saveStreamingServicesMasterEnabled(enabled)
+    }
+
+    fun setStreamingServicesEnabledLibrary(enabled: Boolean) {
+        ensureLoaded()
+        if (_streamingServicesEnabledLibrary.value == enabled) return
+        _streamingServicesEnabledLibrary.value = enabled
+        ThemeSettingsStorage.saveStreamingServicesEnabledLibrary(enabled)
+    }
+
+    fun setStreamingServicesLayoutLibrary(layout: StreamingServicesLayout) {
+        ensureLoaded()
+        if (_streamingServicesLayoutLibrary.value == layout) return
+        _streamingServicesLayoutLibrary.value = layout
+        ThemeSettingsStorage.saveStreamingServicesLayoutLibrary(layout.key)
     }
 
     private fun observeMembership() {

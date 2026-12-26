@@ -1463,15 +1463,33 @@ object TmdbMetadataService {
         tmdbId: Int,
         mediaType: String,
         normalizedLanguage: String,
-    ): Pair<List<MetaWatchProvider>, String?> {
+    ): Pair<List<MetaWatchProvider>?, String?> {
         val region = preferredWatchProviderRegion(normalizedLanguage)
         val response = fetch<TmdbWatchProvidersResponse>(
             endpoint = "$mediaType/$tmdbId/watch/providers",
             query = mapOf("watch_region" to region),
-        ) ?: return emptyList<MetaWatchProvider>() to null
+        ) ?: return null to null
         val regional = response.results?.get(region) ?: return emptyList<MetaWatchProvider>() to null
         return buildWatchProviders(regional) to regional.link?.trim()?.takeIf(String::isNotBlank)
     }
+
+    /**
+     * Watch providers for a single TMDB title in the region derived from [language], with offer
+     * access types populated. Used by the Library streaming filter, which enriches saved items
+     * one by one instead of querying a TMDB discover feed. Returns null when the request itself
+     * failed (nothing proven); an empty list means TMDB answered and the title has no offers
+     * in the region.
+     */
+    internal suspend fun fetchItemWatchProviders(
+        tmdbId: Int,
+        mediaType: String,
+        language: String,
+    ): List<MetaWatchProvider>? =
+        fetchWatchProviders(
+            tmdbId = tmdbId,
+            mediaType = mediaType,
+            normalizedLanguage = normalizeTmdbLanguage(language),
+        ).first
 
     /**
      * Whether streaming-service filtering can run: TMDB watch-provider data is enabled in
@@ -1608,7 +1626,7 @@ private data class EnrichmentPayload(
     val ageRating: String?,
     val moreLikeThis: List<MetaPreview>,
     val trailers: List<MetaTrailer>,
-    val watchProviders: Pair<List<MetaWatchProvider>, String?>? = null,
+    val watchProviders: Pair<List<MetaWatchProvider>?, String?>? = null,
 )
 
 internal data class TmdbEpisodeEnrichment(
