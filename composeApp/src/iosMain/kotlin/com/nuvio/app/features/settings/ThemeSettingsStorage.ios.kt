@@ -20,6 +20,9 @@ actual object ThemeSettingsStorage {
     private const val navBarGlowEnabledKey = "nav_bar_glow_enabled"
     private const val streamingServicesEnabledKey = "streaming_services_enabled"
     private const val streamingServicesLayoutKey = "streaming_services_layout"
+    private const val streamingServicesMasterEnabledKey = "streaming_services_master_enabled"
+    private const val streamingServicesEnabledLibraryKey = "streaming_services_enabled_library"
+    private const val streamingServicesLayoutLibraryKey = "streaming_services_layout_library"
     private val profileScopedSyncKeys = listOf(
         selectedThemeKey,
         customThemeColorsKey,
@@ -29,6 +32,9 @@ actual object ThemeSettingsStorage {
         navBarStyleKey,
         streamingServicesEnabledKey,
         streamingServicesLayoutKey,
+        streamingServicesMasterEnabledKey,
+        streamingServicesEnabledLibraryKey,
+        streamingServicesLayoutLibraryKey,
     )
 
     actual fun loadSelectedTheme(): String? =
@@ -100,6 +106,50 @@ actual object ThemeSettingsStorage {
         )
     }
 
+    actual fun loadStreamingServicesMasterEnabled(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(streamingServicesMasterEnabledKey)
+        return if (defaults.objectForKey(key) != null) {
+            defaults.boolForKey(key)
+        } else {
+            null
+        }
+    }
+
+    actual fun saveStreamingServicesMasterEnabled(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(
+            enabled,
+            forKey = ProfileScopedKey.of(streamingServicesMasterEnabledKey),
+        )
+    }
+
+    actual fun loadStreamingServicesEnabledLibrary(): Boolean? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(streamingServicesEnabledLibraryKey)
+        return if (defaults.objectForKey(key) != null) {
+            defaults.boolForKey(key)
+        } else {
+            null
+        }
+    }
+
+    actual fun saveStreamingServicesEnabledLibrary(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(
+            enabled,
+            forKey = ProfileScopedKey.of(streamingServicesEnabledLibraryKey),
+        )
+    }
+
+    actual fun loadStreamingServicesLayoutLibrary(): String? =
+        NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(streamingServicesLayoutLibraryKey))
+
+    actual fun saveStreamingServicesLayoutLibrary(layoutKey: String) {
+        NSUserDefaults.standardUserDefaults.setObject(
+            layoutKey,
+            forKey = ProfileScopedKey.of(streamingServicesLayoutLibraryKey),
+        )
+    }
+
     actual fun loadLiquidGlassNativeTabBarEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         val key = ProfileScopedKey.of(liquidGlassNativeTabBarEnabledKey)
@@ -159,6 +209,9 @@ actual object ThemeSettingsStorage {
         loadNavBarGlowEnabled()?.let { put(navBarGlowEnabledKey, encodeSyncBoolean(it)) }
         loadStreamingServicesEnabled()?.let { put(streamingServicesEnabledKey, encodeSyncBoolean(it)) }
         loadStreamingServicesLayout()?.let { put(streamingServicesLayoutKey, encodeSyncString(it)) }
+        loadStreamingServicesMasterEnabled()?.let { put(streamingServicesMasterEnabledKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesEnabledLibrary()?.let { put(streamingServicesEnabledLibraryKey, encodeSyncBoolean(it)) }
+        loadStreamingServicesLayoutLibrary()?.let { put(streamingServicesLayoutLibraryKey, encodeSyncString(it)) }
         loadAmoledEnabled()?.let { put(amoledEnabledKey, encodeSyncBoolean(it)) }
         loadLiquidGlassNativeTabBarEnabled()?.let { put(liquidGlassNativeTabBarEnabledKey, encodeSyncBoolean(it)) }
         loadNavBarStyle()?.let { put(navBarStyleKey, encodeSyncString(it)) }
@@ -167,6 +220,9 @@ actual object ThemeSettingsStorage {
     actual fun replaceFromSyncPayload(payload: JsonObject) {
         val localStreamingEnabled = loadStreamingServicesEnabled()
         val localStreamingLayout = loadStreamingServicesLayout()
+        val localStreamingMasterEnabled = loadStreamingServicesMasterEnabled()
+        val localStreamingEnabledLibrary = loadStreamingServicesEnabledLibrary()
+        val localStreamingLayoutLibrary = loadStreamingServicesLayoutLibrary()
         profileScopedSyncKeys.forEach { key ->
             NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(key))
         }
@@ -178,6 +234,12 @@ actual object ThemeSettingsStorage {
             ?: localStreamingEnabled?.let(::saveStreamingServicesEnabled)
         payload.decodeSyncString(streamingServicesLayoutKey)?.let(::saveStreamingServicesLayout)
             ?: localStreamingLayout?.let(::saveStreamingServicesLayout)
+        payload.decodeSyncBoolean(streamingServicesMasterEnabledKey)?.let(::saveStreamingServicesMasterEnabled)
+            ?: localStreamingMasterEnabled?.let(::saveStreamingServicesMasterEnabled)
+        payload.decodeSyncBoolean(streamingServicesEnabledLibraryKey)?.let(::saveStreamingServicesEnabledLibrary)
+            ?: localStreamingEnabledLibrary?.let(::saveStreamingServicesEnabledLibrary)
+        payload.decodeSyncString(streamingServicesLayoutLibraryKey)?.let(::saveStreamingServicesLayoutLibrary)
+            ?: localStreamingLayoutLibrary?.let(::saveStreamingServicesLayoutLibrary)
         payload.decodeSyncBoolean(amoledEnabledKey)?.let(::saveAmoledEnabled)
         payload.decodeSyncBoolean(liquidGlassNativeTabBarEnabledKey)?.let(::saveLiquidGlassNativeTabBarEnabled)
         payload.decodeSyncString(navBarStyleKey)?.let(::saveNavBarStyle)

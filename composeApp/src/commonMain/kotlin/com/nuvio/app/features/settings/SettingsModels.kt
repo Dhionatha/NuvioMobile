@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.VideoSettings
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -64,6 +65,11 @@ internal enum class SettingsPage(
     ),
     Discover(
         titleRes = Res.string.settings_layout_discover_section,
+        category = SettingsCategory.Look,
+        parentPage = Layout,
+    ),
+    Library(
+        titleRes = Res.string.settings_layout_library_section,
         category = SettingsCategory.Look,
         parentPage = Layout,
     ),
@@ -261,6 +267,7 @@ internal val SettingsPage.icon: ImageVector
         SettingsPage.Appearance -> Icons.Default.Palette
         SettingsPage.Layout -> Icons.Default.GridView
         SettingsPage.Discover -> Icons.Default.Explore
+        SettingsPage.Library -> Icons.Default.VideoLibrary
         SettingsPage.About -> Icons.Default.Info
         SettingsPage.Streams -> Icons.AutoMirrored.Filled.ViewList
         SettingsPage.Advanced -> Icons.Default.Build

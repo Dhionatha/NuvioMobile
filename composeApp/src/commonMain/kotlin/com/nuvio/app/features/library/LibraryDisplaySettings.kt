@@ -1,5 +1,9 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.features.collection.StreamingOfferFilter
+import com.nuvio.app.features.details.MetaWatchProvider
+import com.nuvio.app.features.details.WatchProviderAccessType
+import com.nuvio.app.features.search.effectiveStreamingProviderIds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -168,6 +172,12 @@ internal fun buildLibraryVerticalProjection(
     selectedType: String?,
     sortOption: LibrarySortOption,
     providerOrders: Map<String, Map<String, Int>> = emptyMap(),
+    selectedStreamingProviders: Set<Int> = emptySet(),
+    streamingOfferFilter: StreamingOfferFilter = StreamingOfferFilter.ALL,
+    streamingEngaged: Boolean = false,
+    myStreamingProviders: Set<Int> = emptySet(),
+    streamingProvidersByKey: Map<String, List<MetaWatchProvider>> = emptyMap(),
+    streamingPendingKeys: Set<String> = emptySet(),
 ): LibraryVerticalProjection {
     val availableSections = if (sourceMode.isRemoteTrackingSource) sections else emptyList()
     val selectedSection = if (sourceMode.isRemoteTrackingSource) {
@@ -189,7 +199,35 @@ internal fun buildLibraryVerticalProjection(
             deduplicatedEntries[key] = entry
         }
     }
-    val availableTypes = deduplicatedEntries.values
+    // Streaming faceting for the type options: while any in-scope item is still pending
+    // provider enrichment the options keep their pre-streaming shape; once every in-scope
+    // item settled, they are computed only over items matching the streaming filter, so a
+    // type with no settled match resets to All like any invalid facet.
+    val streamingMatches: (LibraryVerticalEntry) -> Boolean = { entry ->
+        libraryItemMatchesStreamingFilter(
+            item = entry.item,
+            selectedProviders = selectedStreamingProviders,
+            offerFilter = streamingOfferFilter,
+            myServices = myStreamingProviders,
+            providersByKey = streamingProvidersByKey,
+            pendingKeys = streamingPendingKeys,
+            engaged = streamingEngaged,
+        )
+    }
+    val streamingActive = isLibraryStreamingFilterActive(
+        selectedProviders = selectedStreamingProviders,
+        offerFilter = streamingOfferFilter,
+        myServices = myStreamingProviders,
+        engaged = streamingEngaged,
+    )
+    val streamingSettled = !streamingActive ||
+        deduplicatedEntries.values.none { entry -> libraryDisplayItemKey(entry.item) in streamingPendingKeys }
+    val facetedBaseEntries = if (streamingActive && streamingSettled) {
+        deduplicatedEntries.values.filter(streamingMatches)
+    } else {
+        deduplicatedEntries.values
+    }
+    val availableTypes = facetedBaseEntries
         .map { entry -> (entry.item.mediaCategory ?: entry.item.type).normalizedLibraryType() }
         .filter { it.isNotBlank() }
         .distinct()
@@ -198,7 +236,8 @@ internal fun buildLibraryVerticalProjection(
         ?.normalizedLibraryType()
         ?.takeIf { it in availableTypes }
     val filteredEntries = deduplicatedEntries.values.filter { entry ->
-        effectiveType == null || (entry.item.mediaCategory ?: entry.item.type).normalizedLibraryType() == effectiveType
+        (effectiveType == null || (entry.item.mediaCategory ?: entry.item.type).normalizedLibraryType() == effectiveType) &&
+            streamingMatches(entry)
     }
     val entryByKey = filteredEntries.associateBy { entry -> libraryDisplayItemKey(entry.item) }
     val sortedEntries = sortLibraryItems(
@@ -217,6 +256,121 @@ internal fun buildLibraryVerticalProjection(
         entries = sortedEntries,
     )
 }
+
+/** Offer facet actually in effect for the Library streaming filter. */
+internal fun effectiveLibraryStreamingOffer(
+    offerFilter: StreamingOfferFilter,
+    myServices: Set<Int>,
+): StreamingOfferFilter =
+    if (offerFilter == StreamingOfferFilter.MY_SERVICES && myServices.isEmpty()) {
+        StreamingOfferFilter.ALL
+    } else {
+        offerFilter
+    }
+
+/**
+ * Facet-pill tap transition for the Library streaming filter: tapping the already-active
+ * facet deselects it (disengaged, back to Todos — remembered per-facet selections are kept);
+ * any other tap engages that facet.
+ */
+internal fun libraryStreamingFacetTap(
+    engaged: Boolean,
+    currentFacet: StreamingOfferFilter,
+    tapped: StreamingOfferFilter,
+): Pair<Boolean, StreamingOfferFilter> =
+    if (engaged && tapped == currentFacet) {
+        false to StreamingOfferFilter.ALL
+    } else {
+        true to tapped
+    }
+
+/** Whether the Library streaming filter should restrict anything at all. */
+internal fun isLibraryStreamingFilterActive(
+    selectedProviders: Set<Int>,
+    offerFilter: StreamingOfferFilter,
+    myServices: Set<Int>,
+    engaged: Boolean = false,
+): Boolean =
+    engaged ||
+        effectiveLibraryStreamingOffer(offerFilter, myServices) != StreamingOfferFilter.ALL ||
+        selectedProviders.isNotEmpty()
+
+/**
+ * Whether [item] passes the Library streaming filter. Pending items and items with no
+ * provider data row (no TMDB id, failed fetch — nothing was proven) always stay visible:
+ * the filter never hides what it could not prove. An item the TMDB answered with zero
+ * offers (stored as an empty list) only matches an inactive filter. Offer matching uses
+ * the item-level provider access types, mirroring the monetization buckets Discover sends
+ * to TMDB.
+ */
+internal fun libraryItemMatchesStreamingFilter(
+    item: LibraryItem,
+    selectedProviders: Set<Int>,
+    offerFilter: StreamingOfferFilter,
+    myServices: Set<Int>,
+    providersByKey: Map<String, List<MetaWatchProvider>>,
+    pendingKeys: Set<String>,
+    engaged: Boolean = false,
+): Boolean {
+    val effectiveOffer = effectiveLibraryStreamingOffer(offerFilter, myServices)
+    if (!isLibraryStreamingFilterActive(selectedProviders, offerFilter, myServices, engaged)) return true
+    val key = libraryDisplayItemKey(item)
+    if (key in pendingKeys) return true
+    val providers = providersByKey[key] ?: return true
+    val required = effectiveStreamingProviderIds(effectiveOffer, selectedProviders, myServices)
+    val candidates = if (required.isEmpty()) providers else providers.filter { it.id in required }
+    return candidates.any { provider -> provider.accessTypesMatchLibraryOffer(effectiveOffer) }
+}
+
+private fun MetaWatchProvider.accessTypesMatchLibraryOffer(offer: StreamingOfferFilter): Boolean =
+    when (offer) {
+        StreamingOfferFilter.ALL -> true
+        StreamingOfferFilter.MY_SERVICES, StreamingOfferFilter.SUBSCRIPTION ->
+            accessTypes.any {
+                it == WatchProviderAccessType.SUBSCRIPTION ||
+                    it == WatchProviderAccessType.FREE ||
+                    it == WatchProviderAccessType.ADS
+            }
+        StreamingOfferFilter.RENT_BUY ->
+            accessTypes.any {
+                it == WatchProviderAccessType.RENT || it == WatchProviderAccessType.BUY
+            }
+        StreamingOfferFilter.FREE ->
+            accessTypes.any {
+                it == WatchProviderAccessType.FREE || it == WatchProviderAccessType.ADS
+            }
+    }
+
+/** Applies the Library streaming filter to Horizontal-layout sections, dropping empty ones. */
+internal fun filterLibrarySectionsByStreaming(
+    sections: List<LibrarySection>,
+    selectedProviders: Set<Int>,
+    offerFilter: StreamingOfferFilter,
+    myServices: Set<Int>,
+    providersByKey: Map<String, List<MetaWatchProvider>>,
+    pendingKeys: Set<String>,
+    engaged: Boolean = false,
+): List<LibrarySection> {
+    if (!isLibraryStreamingFilterActive(selectedProviders, offerFilter, myServices, engaged)) return sections
+    return sections
+        .map { section ->
+            section.copy(
+                items = section.items.filter { item ->
+                    libraryItemMatchesStreamingFilter(
+                        item = item,
+                        selectedProviders = selectedProviders,
+                        offerFilter = offerFilter,
+                        myServices = myServices,
+                        providersByKey = providersByKey,
+                        pendingKeys = pendingKeys,
+                        engaged = engaged,
+                    )
+                },
+            )
+        }
+        .filter { section -> section.items.isNotEmpty() }
+}
+
 
 internal fun encodeLibraryDisplaySettings(state: LibraryDisplaySettingsUiState): String =
     LibraryDisplaySettingsJson.encodeToString(

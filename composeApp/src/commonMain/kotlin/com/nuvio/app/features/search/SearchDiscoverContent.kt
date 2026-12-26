@@ -8,23 +8,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +39,6 @@ import com.nuvio.app.core.ui.NuvioDropdownChip
 import com.nuvio.app.core.ui.NuvioDropdownOption
 import com.nuvio.app.core.ui.NuvioNetworkOfflineCard
 import com.nuvio.app.features.collection.StreamingOfferFilter
-import com.nuvio.app.features.collection.providerVisibleForFacet
 import com.nuvio.app.features.settings.StreamingServicesLayout
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.components.PosterGridRow
@@ -314,111 +306,18 @@ private fun StreamingFiltersToggleButton(
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
-    val tokens = MaterialTheme.nuvio
-    val selectedProviders = state.streamingProviderOptions
-        .filter { provider -> provider.id in state.selectedStreamingProviders }
-    val previewProviders = if (selectedProviders.isNotEmpty()) {
-        selectedProviders
-    } else {
-        state.streamingProviderOptions.filter { provider ->
-            providerVisibleForFacet(
-                offer = state.streamingOfferFilter,
-                providerId = provider.id,
-                myServices = state.myStreamingProviders,
-                subscriptionIds = state.classifiedSubscriptionProviders,
-                freeIds = state.classifiedFreeProviders,
-                rentBuyIds = state.classifiedRentBuyProviders,
-                availableProviderIdsForType = state.typeStreamingProviderIds,
-            )
-        }
-    }
-    val badgeCount = if (selectedProviders.isNotEmpty()) {
-        selectedProviders.size
-    } else {
-        previewProviders.size
-    }
-    val toggleDescription = stringResource(
-        if (expanded) Res.string.discover_streaming_filters_hide else Res.string.discover_streaming_filters_show,
+    StreamingFiltersToggleButton(
+        options = state.streamingProviderOptions,
+        selectedIds = state.selectedStreamingProviders,
+        myServices = state.myStreamingProviders,
+        offerFilter = state.streamingOfferFilter,
+        classifiedSubscriptionProviders = state.classifiedSubscriptionProviders,
+        classifiedFreeProviders = state.classifiedFreeProviders,
+        classifiedRentBuyProviders = state.classifiedRentBuyProviders,
+        availableProviderIdsForType = state.typeStreamingProviderIds,
+        expanded = expanded,
+        onClick = onClick,
     )
-    Box {
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(percent = 50))
-                .background(tokens.colors.surface)
-                .clickable(onClick = onClick)
-                .padding(horizontal = NuvioTokens.Space.s12, vertical = tokens.components.chipVerticalPadding),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-        if (previewProviders.isNotEmpty()) {
-            val visibleCount = minOf(previewProviders.size, 5)
-            Box(
-                modifier = Modifier
-                    .width(24.dp + 14.dp * (visibleCount - 1))
-                    .size(24.dp),
-            ) {
-                previewProviders.take(visibleCount).forEachIndexed { index, provider ->
-                    Box(
-                        modifier = Modifier
-                            .offset(x = (14 * index).dp)
-                            .size(24.dp)
-                            .clip(CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (provider.logo != null) {
-                            AsyncImage(
-                                model = provider.logo,
-                                contentDescription = provider.name,
-                                modifier = Modifier.matchParentSize(),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Text(
-                                text = provider.name.take(1).uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = tokens.colors.textPrimary,
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .background(tokens.colors.surface),
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            Icon(
-                imageVector = Icons.Rounded.FilterList,
-                contentDescription = toggleDescription,
-                tint = tokens.colors.textMuted,
-                modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
-            )
-        }
-        Icon(
-            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-            contentDescription = null,
-            tint = tokens.colors.textMuted,
-            modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
-        )
-        }
-        if (badgeCount > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 4.dp, y = (-6).dp)
-                    .height(18.dp)
-                    .clip(CircleShape)
-                    .background(tokens.colors.accent)
-                    .padding(horizontal = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = badgeCount.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = tokens.colors.onAccent,
-                )
-            }
-        }
-    }
 }
 
 @Composable

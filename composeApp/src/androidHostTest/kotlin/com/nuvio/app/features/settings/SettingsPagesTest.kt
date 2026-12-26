@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
@@ -108,9 +110,12 @@ class SettingsPagesTest {
     @Test
     fun layoutKeepsItsChildPagesAndMobileNavigationControls() {
         var opened = ""
+        lateinit var listState: LazyListState
         compose.setContent {
+            val state = rememberLazyListState()
+            listState = state
             NuvioTheme {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize(), state = state) {
                     layoutSettingsContent(
                         isTablet = false,
                         liquidGlassNativeTabBarSupported = false,
@@ -121,6 +126,7 @@ class SettingsPagesTest {
                         onContinueWatchingClick = { opened = "continue" },
                         onPosterCustomizationClick = { opened = "posters" },
                         onDiscoverClick = { opened = "discover" },
+                        onLibraryClick = { opened = "library" },
                     )
                 }
             }
@@ -132,10 +138,16 @@ class SettingsPagesTest {
             "Poster Card Style" to "posters",
             "Streams" to "streams",
             "Detail Page" to "details",
+            "Discover" to "discover",
+            "Library" to "library",
         ).forEach { (label, destination) ->
             compose.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
             assertEquals(destination, opened)
         }
+        // The new Library section pushes Navigation Bar past performScrollTo's reach in this
+        // viewport; scroll deterministically to its item (index 5 in layoutSettingsContent).
+        compose.runOnIdle { listState.requestScrollToItem(5) }
+        compose.waitForIdle()
         compose.onNode(hasText("Navigation Bar") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("Classic").performScrollTo().performClick()
         assertEquals(NavBarStyle.CLASSIC, ThemeSettingsRepository.navBarStyle.value)
