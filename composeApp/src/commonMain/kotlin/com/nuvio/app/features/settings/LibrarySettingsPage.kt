@@ -24,8 +24,6 @@ internal fun LazyListScope.librarySettingsContent(
     item {
         var showLayoutDialog by rememberSaveable { mutableStateOf(false) }
         val servicesEnabled by ThemeSettingsRepository.streamingServicesEnabledLibrary.collectAsStateWithLifecycle()
-        val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
-        val effectiveEnabled = masterEnabled && servicesEnabled
         val servicesLayout by ThemeSettingsRepository.streamingServicesLayoutLibrary.collectAsStateWithLifecycle()
         SettingsSection(
             title = stringResource(Res.string.settings_layout_library_section),
@@ -51,7 +49,7 @@ internal fun LazyListScope.librarySettingsContent(
                                     Res.string.settings_discover_streaming_layout_sheet_title
                             },
                         ),
-                        enabled = effectiveEnabled,
+                        enabled = servicesEnabled,
                         isTablet = false,
                         onClick = { showLayoutDialog = true },
                     )
@@ -60,7 +58,7 @@ internal fun LazyListScope.librarySettingsContent(
                         title = stringResource(Res.string.settings_discover_streaming_layout_rail_title),
                         description = stringResource(Res.string.settings_library_streaming_layout_rail_description),
                         selected = servicesLayout == StreamingServicesLayout.RAIL,
-                        enabled = effectiveEnabled,
+                        enabled = servicesEnabled,
                         isTablet = isTablet,
                         onClick = {
                             ThemeSettingsRepository.setStreamingServicesLayoutLibrary(StreamingServicesLayout.RAIL)
@@ -71,7 +69,7 @@ internal fun LazyListScope.librarySettingsContent(
                         title = stringResource(Res.string.settings_discover_streaming_layout_sheet_title),
                         description = stringResource(Res.string.settings_discover_streaming_layout_sheet_description),
                         selected = servicesLayout == StreamingServicesLayout.SHEET,
-                        enabled = effectiveEnabled,
+                        enabled = servicesEnabled,
                         isTablet = isTablet,
                         onClick = {
                             ThemeSettingsRepository.setStreamingServicesLayoutLibrary(StreamingServicesLayout.SHEET)

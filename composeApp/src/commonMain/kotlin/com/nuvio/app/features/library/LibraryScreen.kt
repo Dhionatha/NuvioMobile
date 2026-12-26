@@ -157,12 +157,18 @@ fun LibraryScreen(
         LibraryDisplaySettingsRepository.ensureLoaded()
         LibraryDisplaySettingsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val tmdbSettings by remember {
+        TmdbSettingsRepository.ensureLoaded()
+        TmdbSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
     val streamingServicesEnabledLibrary by remember {
         ThemeSettingsRepository.ensureLoaded()
         ThemeSettingsRepository.streamingServicesEnabledLibrary
     }.collectAsStateWithLifecycle()
     val streamingServicesMasterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
-    val streamingServicesEnabled = streamingServicesMasterEnabled && streamingServicesEnabledLibrary
+    val streamingServicesEnabled = tmdbSettings.enabled &&
+        streamingServicesMasterEnabled &&
+        streamingServicesEnabledLibrary
     val streamingServicesLayout by ThemeSettingsRepository.streamingServicesLayoutLibrary.collectAsStateWithLifecycle()
     val streamingProviderOptions by remember {
         SearchRepository.ensureStreamingProviderOptions()
@@ -170,10 +176,6 @@ fun LibraryScreen(
     }.collectAsStateWithLifecycle()
     val myStreamingProviders by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
     val streamingClassifications by SearchRepository.streamingProviderClassifications.collectAsStateWithLifecycle()
-    val tmdbSettings by remember {
-        TmdbSettingsRepository.ensureLoaded()
-        TmdbSettingsRepository.uiState
-    }.collectAsStateWithLifecycle()
     val libraryStreamingProvidersState by LibraryStreamingProvidersRepository.uiState.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var observedOfflineState by remember { mutableStateOf(false) }
