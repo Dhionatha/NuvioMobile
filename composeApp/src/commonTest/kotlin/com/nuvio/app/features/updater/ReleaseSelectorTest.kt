@@ -35,6 +35,22 @@ class ReleaseSelectorTest {
     }
 
     @Test
+    fun `beta channel orders dev suffix releases numerically`() {
+        val releases = listOf(
+            release("1.1.0-beta.9-dev.1", prerelease = true),
+            release("1.1.0-beta.12-dev.1", prerelease = true),
+            release("1.1.0-beta.10-dev.1", prerelease = true)
+        )
+
+        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.BETA)
+
+        assertEquals(
+            listOf("1.1.0-beta.12-dev.1", "1.1.0-beta.10-dev.1", "1.1.0-beta.9-dev.1"),
+            selected.map { it.tagName }
+        )
+    }
+
+    @Test
     fun `legacy release title marks beta without tag suffix`() {
         val releases = listOf(
             release(tag = "0.7.18", name = "Beta 0.7.18 Hotfix"),
