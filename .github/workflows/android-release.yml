@@ -180,8 +180,8 @@ jobs:
             echo "Releases must be dispatched from main, dev, or the default branch (${DEFAULT_BRANCH})." >&2
             exit 1
           fi
-          if [[ "${RELEASE_BRANCH}" == "dev" && "${TAG_SUFFIX}" != "-dev.1" ]]; then
-            echo "Releases from dev must use the -dev.1 tag suffix." >&2
+          if [[ "${RELEASE_BRANCH}" == "dev" ]] && ! [[ "${TAG_SUFFIX}" =~ ^-dev\.[0-9]+$ ]]; then
+            echo "Releases from dev must use the -dev.<n> tag suffix." >&2
             exit 1
           fi
 
