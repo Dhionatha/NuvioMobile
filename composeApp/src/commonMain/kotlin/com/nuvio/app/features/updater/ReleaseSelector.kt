@@ -32,7 +32,9 @@ internal object ReleaseSelector {
         release: GitHubReleaseDto,
         version: SemanticVersion
     ): Boolean = release.prerelease ||
-        version.prerelease.isNotEmpty() ||
+        // Stable releases carry a "-custom.<n>" tag suffix: that identifier is this
+        // project's stable scheme, not a prerelease marker.
+        (version.prerelease.isNotEmpty() && !version.prerelease.first().equals("custom", ignoreCase = true)) ||
         prereleaseNamePattern.containsMatchIn(release.name.orEmpty())
 
     private data class ReleaseCandidate(

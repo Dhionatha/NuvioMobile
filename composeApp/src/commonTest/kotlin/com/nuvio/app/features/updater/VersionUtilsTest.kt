@@ -24,6 +24,12 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `custom suffix identifiers use numeric ordering`() {
+        assertTrue(VersionUtils.isRemoteNewer("1.0.1-custom.10", "1.0.1-custom.9"))
+        assertFalse(VersionUtils.isRemoteNewer("1.0.1-custom.9", "1.0.1-custom.10"))
+    }
+
+    @Test
     fun `prerelease for a later minor is newer than current stable`() {
         assertTrue(VersionUtils.isRemoteNewer("1.1.0-beta.1", "1.0.3"))
     }
