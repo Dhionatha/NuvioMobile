@@ -37,6 +37,19 @@ internal data class SemanticVersion(
                 ?.let { return it }
             return normalizedLeft.compareTo(normalizedRight)
         }
+        // Dev tags look like "beta.12-dev.1": the "12-dev" identifier is not purely numeric,
+        // so compare its leading number numerically first ("12-dev" > "9-dev") instead of
+        // falling back to a lexical compare where "9-dev" would win over "10-dev".
+        val leftNumericPrefix = left.takeWhile(Char::isDigit)
+        val rightNumericPrefix = right.takeWhile(Char::isDigit)
+        if (leftNumericPrefix.isNotEmpty() && rightNumericPrefix.isNotEmpty()) {
+            val normalizedLeft = leftNumericPrefix.trimStart('0').ifEmpty { "0" }
+            val normalizedRight = rightNumericPrefix.trimStart('0').ifEmpty { "0" }
+            compareValues(normalizedLeft.length, normalizedRight.length)
+                .takeIf { it != 0 }
+                ?.let { return it }
+            normalizedLeft.compareTo(normalizedRight).takeIf { it != 0 }?.let { return it }
+        }
         if (leftNumeric) return -1
         if (rightNumeric) return 1
         return left.compareTo(right)

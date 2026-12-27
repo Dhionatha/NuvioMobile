@@ -16,6 +16,14 @@ class VersionUtilsTest {
     }
 
     @Test
+    fun `dev suffix identifiers use numeric prefix ordering`() {
+        assertTrue(VersionUtils.isRemoteNewer("1.1.0-beta.12-dev.1", "1.1.0-beta.10-dev.1"))
+        assertTrue(VersionUtils.isRemoteNewer("1.1.0-beta.10-dev.1", "1.1.0-beta.9-dev.1"))
+        assertFalse(VersionUtils.isRemoteNewer("1.1.0-beta.9-dev.1", "1.1.0-beta.10-dev.1"))
+        assertFalse(VersionUtils.isRemoteNewer("1.1.0-beta.9-dev.1", "1.1.0-beta.12-dev.1"))
+    }
+
+    @Test
     fun `prerelease for a later minor is newer than current stable`() {
         assertTrue(VersionUtils.isRemoteNewer("1.1.0-beta.1", "1.0.3"))
     }
