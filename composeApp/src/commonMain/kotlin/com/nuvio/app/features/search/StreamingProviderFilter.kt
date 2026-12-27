@@ -491,6 +491,7 @@ internal fun StreamingFiltersToggleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     engaged: Boolean = false,
+    showExpansionArrow: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
 ) {
@@ -588,12 +589,14 @@ internal fun StreamingFiltersToggleButton(
                     modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
                 )
             }
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = tokens.colors.textMuted,
-                modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
-            )
+            if (showExpansionArrow) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = tokens.colors.textMuted,
+                    modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
+                )
+            }
         }
         if (badgeCount > 0) {
             Box(

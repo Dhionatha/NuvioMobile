@@ -317,6 +317,7 @@ private fun StreamingFiltersToggleButton(
         availableProviderIdsForType = state.typeStreamingProviderIds,
         expanded = expanded,
         onClick = onClick,
+        showExpansionArrow = state.streamingServicesLayout == StreamingServicesLayout.RAIL,
     )
 }
 
