@@ -51,6 +51,23 @@ class ReleaseSelectorTest {
     }
 
     @Test
+    fun `stable channel includes custom suffix releases`() {
+        val releases = listOf(
+            release("1.0.1-custom.9"),
+            release("1.0.1-custom.10"),
+            release("1.1.0-beta.12-dev.1", prerelease = true),
+            release("1.0.1")
+        )
+
+        val selected = ReleaseSelector.eligibleReleases(releases, UpdateChannel.STABLE)
+
+        assertEquals(
+            listOf("1.0.1", "1.0.1-custom.10", "1.0.1-custom.9"),
+            selected.map { it.tagName }
+        )
+    }
+
+    @Test
     fun `legacy release title marks beta without tag suffix`() {
         val releases = listOf(
             release(tag = "0.7.18", name = "Beta 0.7.18 Hotfix"),
