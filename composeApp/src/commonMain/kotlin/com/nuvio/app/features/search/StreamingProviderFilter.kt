@@ -1,7 +1,9 @@
 package com.nuvio.app.features.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -10,9 +12,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -22,6 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.NuvioBottomSheetDivider
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
@@ -61,6 +74,8 @@ import nuvio.composeapp.generated.resources.discover_offer_free
 import nuvio.composeapp.generated.resources.discover_offer_my_services
 import nuvio.composeapp.generated.resources.discover_offer_rent_buy
 import nuvio.composeapp.generated.resources.discover_offer_subscription
+import nuvio.composeapp.generated.resources.discover_streaming_filters_hide
+import nuvio.composeapp.generated.resources.discover_streaming_filters_show
 import nuvio.composeapp.generated.resources.discover_streaming_services_sheet_title
 import org.jetbrains.compose.resources.stringResource
 
@@ -85,6 +100,7 @@ internal fun StreamingProviderFilterRow(
     onToggle: (Int) -> Unit,
     onOfferFilterSelected: (StreamingOfferFilter) -> Unit,
     modifier: Modifier = Modifier,
+    highlightedOfferFilter: StreamingOfferFilter? = offerFilter,
 ) {
     Column(
         modifier = modifier,
@@ -92,6 +108,7 @@ internal fun StreamingProviderFilterRow(
     ) {
         StreamingOfferPillsRow(
             offerFilter = offerFilter,
+            highlightedOfferFilter = highlightedOfferFilter,
             myServices = myServices,
             available = available,
             onOfferFilterSelected = onOfferFilterSelected,
@@ -136,6 +153,7 @@ internal fun StreamingProviderFilterRow(
 @Composable
 private fun StreamingOfferPillsRow(
     offerFilter: StreamingOfferFilter,
+    highlightedOfferFilter: StreamingOfferFilter?,
     myServices: Set<Int>,
     available: Boolean,
     onOfferFilterSelected: (StreamingOfferFilter) -> Unit,
@@ -160,7 +178,7 @@ private fun StreamingOfferPillsRow(
                             StreamingOfferFilter.FREE -> Res.string.discover_offer_free
                         },
                     ),
-                    selected = offer == offerFilter,
+                    selected = offer == highlightedOfferFilter,
                     enabled = available,
                     onClick = { onOfferFilterSelected(offer) },
                 )
@@ -209,6 +227,7 @@ internal fun StreamingServicesSheetHost(
     onOfferFilterSelected: (StreamingOfferFilter) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
+    highlightedOfferFilter: StreamingOfferFilter? = offerFilter,
 ) {
     if (!visible) return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -232,6 +251,7 @@ internal fun StreamingServicesSheetHost(
         onToggle = onToggle,
         onOfferFilterSelected = onOfferFilterSelected,
         onClear = onClear,
+        highlightedOfferFilter = highlightedOfferFilter,
     )
 }
 
@@ -252,6 +272,7 @@ private fun StreamingServicesSheet(
     onToggle: (Int) -> Unit,
     onOfferFilterSelected: (StreamingOfferFilter) -> Unit,
     onClear: () -> Unit,
+    highlightedOfferFilter: StreamingOfferFilter?,
 ) {
     val tokens = MaterialTheme.nuvio
     val visibleOptions = visibleStreamingOptions(
@@ -294,6 +315,7 @@ private fun StreamingServicesSheet(
             Box(modifier = Modifier.padding(horizontal = tokens.spacing.screenHorizontal)) {
                 StreamingOfferPillsRow(
                     offerFilter = offerFilter,
+                    highlightedOfferFilter = highlightedOfferFilter,
                     myServices = myServices,
                     available = available,
                     onOfferFilterSelected = onOfferFilterSelected,
@@ -448,6 +470,196 @@ private fun StreamingProviderTile(
                     contentDescription = null,
                     tint = tokens.colors.onAccent,
                     modifier = Modifier.size(11.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * JustWatch-style pill that collapses/expands the streaming filters (shared by Discover and
+ * Library). With a selection it shows up to 5 overlapped provider logos plus the selected
+ * count; without one it previews the first 5 facet-visible catalog services with the total
+ * as badge.
+ */
+@Composable
+internal fun StreamingFiltersToggleButton(
+    options: List<MetaWatchProvider>,
+    selectedIds: Set<Int>,
+    myServices: Set<Int>,
+    offerFilter: StreamingOfferFilter,
+    classifiedSubscriptionProviders: Set<Int>,
+    classifiedFreeProviders: Set<Int>,
+    classifiedRentBuyProviders: Set<Int>,
+    availableProviderIdsForType: Set<Int>,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    engaged: Boolean = false,
+    showExpansionArrow: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+) {
+    val tokens = MaterialTheme.nuvio
+    val selectedProviders = options.filter { provider -> provider.id in selectedIds }
+    val previewProviders = if (selectedProviders.isNotEmpty()) {
+        selectedProviders
+    } else {
+        options.filter { provider ->
+            providerVisibleForFacet(
+                offer = offerFilter,
+                providerId = provider.id,
+                myServices = myServices,
+                subscriptionIds = classifiedSubscriptionProviders,
+                freeIds = classifiedFreeProviders,
+                rentBuyIds = classifiedRentBuyProviders,
+                availableProviderIdsForType = availableProviderIdsForType,
+            )
+        }
+    }
+    val badgeCount = if (selectedProviders.isNotEmpty()) {
+        selectedProviders.size
+    } else {
+        previewProviders.size
+    }
+    val toggleDescription = stringResource(
+        if (expanded) Res.string.discover_streaming_filters_hide else Res.string.discover_streaming_filters_show,
+    )
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(percent = 50))
+                .background(
+                    if (engaged) {
+                        tokens.colors.accent.copy(alpha = tokens.opacity.selected)
+                    } else {
+                        tokens.colors.surface
+                    },
+                )
+                .then(
+                    if (engaged) {
+                        Modifier.border(1.dp, tokens.colors.accent, RoundedCornerShape(percent = 50))
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    when {
+                        onLongClick == null -> Modifier.clickable(onClick = onClick)
+                        onLongClickLabel != null -> Modifier.combinedClickable(
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                            onLongClickLabel = onLongClickLabel,
+                        )
+                        else -> Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    },
+                )
+                .padding(horizontal = NuvioTokens.Space.s12, vertical = tokens.components.chipVerticalPadding),
+            horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (previewProviders.isNotEmpty()) {
+                val visibleCount = minOf(previewProviders.size, 5)
+                Box(
+                    modifier = Modifier
+                        .width(24.dp + 14.dp * (visibleCount - 1))
+                        .size(24.dp),
+                ) {
+                    previewProviders.take(visibleCount).forEachIndexed { index, provider ->
+                        Box(
+                            modifier = Modifier
+                                .offset(x = (14 * index).dp)
+                                .size(24.dp)
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (provider.logo != null) {
+                                AsyncImage(
+                                    model = provider.logo,
+                                    contentDescription = provider.name,
+                                    modifier = Modifier.matchParentSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Text(
+                                    text = provider.name.take(1).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = tokens.colors.textPrimary,
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .background(tokens.colors.surface),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.FilterList,
+                    contentDescription = toggleDescription,
+                    tint = tokens.colors.textMuted,
+                    modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
+                )
+            }
+            if (showExpansionArrow) {
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = tokens.colors.textMuted,
+                    modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
+                )
+            }
+        }
+        if (engaged && offerFilter != StreamingOfferFilter.ALL) {
+            val facetIcon = when (offerFilter) {
+                StreamingOfferFilter.SUBSCRIPTION -> Icons.Rounded.Subscriptions
+                StreamingOfferFilter.RENT_BUY -> Icons.Rounded.ShoppingCart
+                StreamingOfferFilter.FREE -> Icons.Rounded.CardGiftcard
+                StreamingOfferFilter.MY_SERVICES -> Icons.Rounded.Star
+                StreamingOfferFilter.ALL -> null
+            }
+            if (facetIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-4).dp, y = 4.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(tokens.colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = facetIcon,
+                        contentDescription = stringResource(
+                            when (offerFilter) {
+                                StreamingOfferFilter.SUBSCRIPTION -> Res.string.discover_offer_subscription
+                                StreamingOfferFilter.RENT_BUY -> Res.string.discover_offer_rent_buy
+                                StreamingOfferFilter.FREE -> Res.string.discover_offer_free
+                                StreamingOfferFilter.MY_SERVICES -> Res.string.discover_offer_my_services
+                                StreamingOfferFilter.ALL -> Res.string.discover_offer_all
+                            },
+                        ),
+                        tint = tokens.colors.onAccent,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+        }
+        if (badgeCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-6).dp)
+                    .height(18.dp)
+                    .clip(CircleShape)
+                    .background(tokens.colors.accent)
+                    .padding(horizontal = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = badgeCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = tokens.colors.onAccent,
                 )
             }
         }

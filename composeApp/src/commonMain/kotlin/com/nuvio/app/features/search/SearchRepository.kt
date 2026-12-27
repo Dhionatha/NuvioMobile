@@ -199,6 +199,14 @@ object SearchRepository {
     private val _myStreamingServicesState = MutableStateFlow<Set<Int>>(emptySet())
     val myStreamingServices: StateFlow<Set<Int>> = _myStreamingServicesState.asStateFlow()
 
+    // Read-only mirror of the in-memory classifications so other surfaces (Library) can scope
+    // their streaming rail by both media types without touching DiscoverUiState, whose
+    // classification sets follow only the selected Discover tab.
+    private val _streamingProviderClassifications =
+        MutableStateFlow<Map<TmdbCollectionMediaType, ProviderOfferClassification>>(emptyMap())
+    val streamingProviderClassifications: StateFlow<Map<TmdbCollectionMediaType, ProviderOfferClassification>> =
+        _streamingProviderClassifications.asStateFlow()
+
     private val _streamingProviderOptionsState = MutableStateFlow<List<MetaWatchProvider>>(emptyList())
     val streamingProviderOptions: StateFlow<List<MetaWatchProvider>> = _streamingProviderOptionsState.asStateFlow()
 
@@ -286,10 +294,16 @@ object SearchRepository {
         ensureProviderClassificationDerivation(force = false)
     }
 
+    /** Discover streaming is shown only while both the per-screen toggle and the TMDB master switch are on. */
+    private fun effectiveStreamingServicesEnabled(): Boolean =
+        TmdbSettingsRepository.snapshot().enabled &&
+            ThemeSettingsRepository.streamingServicesMasterEnabled.value &&
+            ThemeSettingsRepository.streamingServicesEnabled.value
+
     fun onStreamingServicesEnabledChanged() {
         ensureStreamingSelectionLoaded()
         ThemeSettingsRepository.ensureLoaded()
-        if (!ThemeSettingsRepository.streamingServicesEnabled.value) {
+        if (!effectiveStreamingServicesEnabled()) {
             providerClassificationDerivationJob?.cancel()
             providerClassificationDerivationJob = null
             _providerClassificationProgress.value = null
@@ -305,7 +319,7 @@ object SearchRepository {
 
     private fun ensureProviderClassificationDerivation(force: Boolean) {
         ThemeSettingsRepository.ensureLoaded()
-        if (!force && !ThemeSettingsRepository.streamingServicesEnabled.value) return
+        if (!force && !effectiveStreamingServicesEnabled()) return
         if (!TmdbMetadataService.streamingProviderFilterAvailable()) return
         val settings = TmdbSettingsRepository.snapshot()
         if (providerClassificationDerivationJob?.isActive == true && !force) return
@@ -371,7 +385,7 @@ object SearchRepository {
 
     private fun DiscoverUiState.withStreamingFilterState(): DiscoverUiState {
         ThemeSettingsRepository.ensureLoaded()
-        val servicesEnabled = ThemeSettingsRepository.streamingServicesEnabled.value
+        val servicesEnabled = effectiveStreamingServicesEnabled()
         val servicesLayout = ThemeSettingsRepository.streamingServicesLayout.value
         val effectiveOffer = effectiveStreamingOfferFilter()
         val mediaType = resolveStreamingDiscoverMediaType(
@@ -419,6 +433,7 @@ object SearchRepository {
     }
 
     private fun publishStreamingFilterStates() {
+        _streamingProviderClassifications.value = providerClassifications.toMap()
         _discoverUiState.value = _discoverUiState.value.withStreamingFilterState()
         ensureTmdbGenreOptionsLoaded()
         ensureProviderClassificationDerivation(force = false)
@@ -742,6 +757,7 @@ object SearchRepository {
         providerClassificationDerivationJob = null
         _providerClassificationProgress.value = null
         providerClassifications.clear()
+        _streamingProviderClassifications.value = emptyMap()
         _uiState.value = SearchUiState()
         _discoverUiState.value = DiscoverUiState().withStreamingFilterState()
     }
@@ -1084,7 +1100,7 @@ object SearchRepository {
             providerIds = state.selectedStreamingProviders,
             offerFilter = state.streamingOfferFilter,
             streamingEngaged = streamingModeEngagedState,
-            streamingEnabled = ThemeSettingsRepository.streamingServicesEnabled.value,
+            streamingEnabled = effectiveStreamingServicesEnabled(),
         )
     }
 

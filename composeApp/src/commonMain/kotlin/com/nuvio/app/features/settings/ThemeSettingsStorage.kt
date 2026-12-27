@@ -23,6 +23,12 @@ internal expect object ThemeSettingsStorage {
     fun saveStreamingServicesEnabled(enabled: Boolean)
     fun loadStreamingServicesLayout(): String?
     fun saveStreamingServicesLayout(layoutKey: String)
+    fun loadStreamingServicesMasterEnabled(): Boolean?
+    fun saveStreamingServicesMasterEnabled(enabled: Boolean)
+    fun loadStreamingServicesEnabledLibrary(): Boolean?
+    fun saveStreamingServicesEnabledLibrary(enabled: Boolean)
+    fun loadStreamingServicesLayoutLibrary(): String?
+    fun saveStreamingServicesLayoutLibrary(layoutKey: String)
     fun exportToSyncPayload(): JsonObject
     fun replaceFromSyncPayload(payload: JsonObject)
 }

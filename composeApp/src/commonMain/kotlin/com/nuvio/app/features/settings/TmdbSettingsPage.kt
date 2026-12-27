@@ -43,6 +43,8 @@ import com.nuvio.app.features.tmdb.normalizeLanguage
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_save
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_label
+import nuvio.composeapp.generated.resources.settings_tmdb_streaming_master_description
+import nuvio.composeapp.generated.resources.settings_tmdb_streaming_master_title
 import nuvio.composeapp.generated.resources.settings_tmdb_api_key_override_description
 import nuvio.composeapp.generated.resources.settings_tmdb_enable_enrichment
 import nuvio.composeapp.generated.resources.settings_tmdb_enable_enrichment_description
@@ -105,7 +107,10 @@ internal fun LazyListScope.tmdbSettingsContent(
                     description = stringResource(Res.string.settings_tmdb_enable_enrichment_description),
                     checked = settings.enabled,
                     isTablet = isTablet,
-                    onCheckedChange = TmdbSettingsRepository::setEnabled,
+                    onCheckedChange = { value ->
+                        TmdbSettingsRepository.setEnabled(value)
+                        SearchRepository.onStreamingServicesEnabledChanged()
+                    },
                 )
                 SettingsGroupDivider(isTablet = isTablet)
                 TmdbApiKeyRow(
@@ -252,6 +257,20 @@ internal fun LazyListScope.tmdbSettingsContent(
 
     item {
         SettingsSection(
+            title = stringResource(Res.string.settings_tmdb_streaming_master_title),
+            isTablet = isTablet,
+        ) {
+            SettingsGroup(isTablet = isTablet) {
+                TmdbStreamingMasterSwitchRow(
+                    isTablet = isTablet,
+                    enabled = enrichmentControlsEnabled,
+                )
+            }
+        }
+    }
+
+    item {
+        SettingsSection(
             title = stringResource(Res.string.settings_tmdb_my_services_title),
             isTablet = isTablet,
         ) {
@@ -281,12 +300,33 @@ internal fun LazyListScope.tmdbSettingsContent(
 }
 
 @Composable
+private fun TmdbStreamingMasterSwitchRow(
+    isTablet: Boolean,
+    enabled: Boolean,
+) {
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    SettingsSwitchRow(
+        title = stringResource(Res.string.settings_tmdb_streaming_master_title),
+        description = stringResource(Res.string.settings_tmdb_streaming_master_description),
+        checked = masterEnabled,
+        enabled = enabled,
+        isTablet = isTablet,
+        onCheckedChange = { value ->
+            ThemeSettingsRepository.setStreamingServicesMasterEnabled(value)
+            SearchRepository.onStreamingServicesEnabledChanged()
+        },
+    )
+}
+
+@Composable
 private fun TmdbProviderClassificationContent(
     isTablet: Boolean,
     settings: TmdbSettings,
     enabled: Boolean,
 ) {
     val progress by SearchRepository.providerClassificationProgress.collectAsStateWithLifecycle()
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    val sectionEnabled = enabled && masterEnabled
     val padding = if (isTablet) 20.dp else 16.dp
 
     SettingsGroup(isTablet = isTablet) {
@@ -315,7 +355,7 @@ private fun TmdbProviderClassificationContent(
                                 },
                             ),
                             selected = settings.providerOfferAutoUpdate == update,
-                            enabled = enabled,
+                            enabled = sectionEnabled,
                             onClick = {
                                 TmdbSettingsRepository.setProviderOfferAutoUpdate(update)
                                 SearchRepository.onProviderClassificationSettingChanged()
@@ -352,7 +392,7 @@ private fun TmdbProviderClassificationContent(
                 } else {
                     Button(
                         onClick = { SearchRepository.refreshProviderClassification() },
-                        enabled = enabled,
+                        enabled = sectionEnabled,
                     ) {
                         Text(text = stringResource(Res.string.settings_tmdb_provider_update_now))
                     }
@@ -403,6 +443,8 @@ private fun TmdbMyServicesSectionContent(
 ) {
     val options by SearchRepository.streamingProviderOptions.collectAsStateWithLifecycle()
     val myServices by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
+    val masterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    val sectionEnabled = enabled && masterEnabled
 
     LaunchedEffect(Unit) {
         SearchRepository.ensureStreamingProviderOptions()
@@ -437,7 +479,7 @@ private fun TmdbMyServicesSectionContent(
                     name = provider.name,
                     logo = provider.logo,
                     checked = provider.id in myServices,
-                    enabled = enabled,
+                    enabled = sectionEnabled,
                     onCheckedChange = { SearchRepository.toggleMyStreamingService(provider.id) },
                 )
             }

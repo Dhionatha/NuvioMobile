@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.runtime.getValue
@@ -53,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,7 +92,17 @@ import com.nuvio.app.features.servers.ServerRepository
 import com.nuvio.app.features.home.components.HomePosterCard
 import com.nuvio.app.features.home.components.HomeSkeletonRow
 import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
+import com.nuvio.app.features.collection.StreamingOfferFilter
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.search.SearchRepository
+import com.nuvio.app.features.search.StreamingFiltersToggleButton
+import com.nuvio.app.features.search.StreamingServicesSheetHost
+import com.nuvio.app.features.search.decodeStreamingSelectionsByFacet
+import com.nuvio.app.features.search.encodeStreamingSelectionsByFacet
+import com.nuvio.app.features.settings.StreamingServicesLayout
+import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.tmdb.TmdbMetadataService
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watching.application.WatchingState
@@ -144,6 +157,26 @@ fun LibraryScreen(
         LibraryDisplaySettingsRepository.ensureLoaded()
         LibraryDisplaySettingsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val tmdbSettings by remember {
+        TmdbSettingsRepository.ensureLoaded()
+        TmdbSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val streamingServicesEnabledLibrary by remember {
+        ThemeSettingsRepository.ensureLoaded()
+        ThemeSettingsRepository.streamingServicesEnabledLibrary
+    }.collectAsStateWithLifecycle()
+    val streamingServicesMasterEnabled by ThemeSettingsRepository.streamingServicesMasterEnabled.collectAsStateWithLifecycle()
+    val streamingServicesEnabled = tmdbSettings.enabled &&
+        streamingServicesMasterEnabled &&
+        streamingServicesEnabledLibrary
+    val streamingServicesLayout by ThemeSettingsRepository.streamingServicesLayoutLibrary.collectAsStateWithLifecycle()
+    val streamingProviderOptions by remember {
+        SearchRepository.ensureStreamingProviderOptions()
+        SearchRepository.streamingProviderOptions
+    }.collectAsStateWithLifecycle()
+    val myStreamingProviders by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
+    val streamingClassifications by SearchRepository.streamingProviderClassifications.collectAsStateWithLifecycle()
+    val libraryStreamingProvidersState by LibraryStreamingProvidersRepository.uiState.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var observedOfflineState by remember { mutableStateOf(false) }
     val serversUiState by remember {
@@ -171,6 +204,83 @@ fun LibraryScreen(
     var libraryWatchedFilterName by rememberSaveable { mutableStateOf(LibraryWatchedFilter.ALL.name) }
     val libraryWatchedFilter = remember(libraryWatchedFilterName) {
         runCatching { LibraryWatchedFilter.valueOf(libraryWatchedFilterName) }.getOrDefault(LibraryWatchedFilter.ALL)
+    }
+    // Independent of the Discover streaming selection: same per-facet memory shape, but
+    // session-scoped like the other Library facets (genre/year/watched).
+    var libraryStreamingOfferName by rememberSaveable { mutableStateOf(StreamingOfferFilter.ALL.name) }
+    val libraryStreamingOfferFilter = remember(libraryStreamingOfferName) {
+        runCatching { StreamingOfferFilter.valueOf(libraryStreamingOfferName) }
+            .getOrDefault(StreamingOfferFilter.ALL)
+    }
+    var libraryStreamingSelectionsCsv by rememberSaveable { mutableStateOf("") }
+    val libraryStreamingSelectionsByFacet = remember(libraryStreamingSelectionsCsv) {
+        decodeStreamingSelectionsByFacet(libraryStreamingSelectionsCsv)
+    }
+    val librarySelectedStreamingProviders =
+        libraryStreamingSelectionsByFacet[libraryStreamingOfferFilter].orEmpty()
+    var libraryStreamingFiltersExpanded by rememberSaveable { mutableStateOf(true) }
+    var showLibraryStreamingSheet by remember { mutableStateOf(false) }
+    // Mirrors Discover's engaged streaming mode: once the user interacts with the filter,
+    // the Todos facet means "available somewhere" until the user clears (disengages).
+    var libraryStreamingEngaged by rememberSaveable { mutableStateOf(false) }
+    val onLibraryStreamingOfferSelected: (StreamingOfferFilter) -> Unit = { offer ->
+        val (newEngaged, newFacet) = libraryStreamingFacetTap(
+            engaged = libraryStreamingEngaged,
+            currentFacet = libraryStreamingOfferFilter,
+            tapped = offer,
+        )
+        libraryStreamingEngaged = newEngaged
+        libraryStreamingOfferName = newFacet.name
+    }
+    val onLibraryStreamingProviderToggled: (Int) -> Unit = remember(libraryStreamingSelectionsCsv, libraryStreamingOfferFilter) {
+        { providerId ->
+            libraryStreamingEngaged = true
+            val updated = libraryStreamingSelectionsByFacet.toMutableMap()
+            val current = updated[libraryStreamingOfferFilter].orEmpty()
+            val toggled = if (providerId in current) current - providerId else current + providerId
+            if (toggled.isEmpty()) updated.remove(libraryStreamingOfferFilter) else updated[libraryStreamingOfferFilter] = toggled
+            libraryStreamingSelectionsCsv = encodeStreamingSelectionsByFacet(updated)
+        }
+    }
+    // Full reset (streaming empty states): clears every facet, returns to Todos and
+    // disengages, bringing unfiltered items back.
+    val onLibraryStreamingProvidersCleared: () -> Unit = remember {
+        {
+            libraryStreamingSelectionsCsv = ""
+            libraryStreamingOfferName = StreamingOfferFilter.ALL.name
+            libraryStreamingEngaged = false
+        }
+    }
+    // Per-facet Clear (header / sheet, like Discover): clears only the current facet's
+    // selection; other facets stay remembered and the filter stays engaged.
+    val onLibraryStreamingFacetCleared: () -> Unit =
+        remember(libraryStreamingSelectionsCsv, libraryStreamingOfferFilter) {
+            {
+                val updated = libraryStreamingSelectionsByFacet.toMutableMap()
+                updated.remove(libraryStreamingOfferFilter)
+                libraryStreamingSelectionsCsv = encodeStreamingSelectionsByFacet(updated)
+            }
+        }
+    val streamingAvailable = remember(tmdbSettings, streamingProviderOptions) {
+        TmdbMetadataService.streamingProviderFilterAvailable()
+    }
+    val libraryStreamingFilterActive = streamingServicesEnabled && streamingAvailable &&
+        libraryStreamingEngaged
+    val effectiveLibraryStreamingProviders =
+        if (libraryStreamingFilterActive) librarySelectedStreamingProviders else emptySet()
+    val effectiveLibraryStreamingOffer =
+        if (libraryStreamingFilterActive) libraryStreamingOfferFilter else StreamingOfferFilter.ALL
+    val classifiedSubscriptionProviders = remember(streamingClassifications) {
+        streamingClassifications.values.flatMapTo(mutableSetOf()) { it.subscriptionIds }
+    }
+    val classifiedFreeProviders = remember(streamingClassifications) {
+        streamingClassifications.values.flatMapTo(mutableSetOf()) { it.freeIds }
+    }
+    val classifiedRentBuyProviders = remember(streamingClassifications) {
+        streamingClassifications.values.flatMapTo(mutableSetOf()) { it.rentBuyIds }
+    }
+    val streamingAvailableProviderIds = remember(streamingProviderOptions) {
+        streamingProviderOptions.mapTo(mutableSetOf()) { it.id }
     }
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -201,6 +311,76 @@ fun LibraryScreen(
             emptyList()
         }
     }
+    val streamingScopeItems = remember(
+        uiState.sections,
+        uiState.sourceMode,
+        sortedSections,
+        displaySettings.layoutMode,
+        displaySettings.selectedSectionKey,
+        sourceMode,
+    ) {
+        if (sourceMode != LibraryViewMode.Saved) {
+            emptyList()
+        } else if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+            sortedSections.flatMap { section -> section.items }
+        } else {
+            val selectedSection = if (uiState.sourceMode.isRemoteTrackingSource) {
+                uiState.sections.firstOrNull { it.type == displaySettings.selectedSectionKey }
+                    ?: uiState.sections.firstOrNull()
+            } else {
+                uiState.sections.firstOrNull { it.type == displaySettings.selectedSectionKey }
+            }
+            selectedSection?.items ?: uiState.sections.flatMap { section -> section.items }
+        }.distinctBy(::libraryDisplayItemKey)
+    }
+    val streamingScopeKeys = remember(streamingScopeItems) {
+        streamingScopeItems.mapTo(mutableSetOf(), ::libraryDisplayItemKey)
+    }
+    remember(streamingScopeItems, libraryStreamingFilterActive) {
+        if (libraryStreamingFilterActive) {
+            LibraryStreamingProvidersRepository.ensureProviders(streamingScopeItems)
+        }
+        Unit
+    }
+    val streamingLoadingProgress = remember(
+        libraryStreamingProvidersState,
+        streamingScopeKeys,
+        libraryStreamingFilterActive,
+    ) {
+        if (!libraryStreamingFilterActive || streamingScopeKeys.isEmpty()) {
+            null
+        } else {
+            val pendingInScope = streamingScopeKeys.count { it in libraryStreamingProvidersState.pendingKeys }
+            if (pendingInScope == 0) {
+                null
+            } else {
+                val settledInScope = streamingScopeKeys.count { it in libraryStreamingProvidersState.settledKeys }
+                settledInScope to streamingScopeKeys.size
+            }
+        }
+    }
+    val filteredSortedSections = remember(
+        sortedSections,
+        libraryStreamingFilterActive,
+        effectiveLibraryStreamingProviders,
+        effectiveLibraryStreamingOffer,
+        myStreamingProviders,
+        libraryStreamingProvidersState,
+    ) {
+        if (libraryStreamingFilterActive) {
+            filterLibrarySectionsByStreaming(
+                sections = sortedSections,
+                selectedProviders = effectiveLibraryStreamingProviders,
+                offerFilter = effectiveLibraryStreamingOffer,
+                myServices = myStreamingProviders,
+                providersByKey = libraryStreamingProvidersState.providersByKey,
+                pendingKeys = libraryStreamingProvidersState.pendingKeys,
+                engaged = libraryStreamingEngaged,
+            )
+        } else {
+            sortedSections
+        }
+    }
     val verticalProjection = remember(
         uiState.sections,
         uiState.sourceMode,
@@ -212,6 +392,11 @@ fun LibraryScreen(
         displaySettings,
         sourceMode,
         providerOrders,
+        libraryStreamingFilterActive,
+        effectiveLibraryStreamingProviders,
+        effectiveLibraryStreamingOffer,
+        myStreamingProviders,
+        libraryStreamingProvidersState,
     ) {
         if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
             buildLibraryVerticalProjection(
@@ -231,6 +416,14 @@ fun LibraryScreen(
                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     )
                 },
+                selectedStreamingProviders = effectiveLibraryStreamingProviders,
+                streamingOfferFilter = effectiveLibraryStreamingOffer,
+                myStreamingProviders = myStreamingProviders,
+                streamingProvidersByKey = libraryStreamingProvidersState.providersByKey,
+                streamingPendingKeys = libraryStreamingProvidersState.pendingKeys,
+                streamingEngaged = libraryStreamingEngaged &&
+                    streamingServicesEnabled &&
+                    streamingAvailable,
             )
         } else {
             LibraryVerticalProjection(
@@ -300,11 +493,11 @@ fun LibraryScreen(
         sourceMode == LibraryViewMode.Saved &&
         displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL &&
         uiState.isLoaded &&
-        sortedSections.isNotEmpty()
+        filteredSortedSections.isNotEmpty()
     ) {
         disintegration.sync(
             sourceMode = uiState.sourceMode,
-            sections = sortedSections,
+            sections = filteredSortedSections,
             previewLimit = LIBRARY_SECTION_PREVIEW_LIMIT,
             request = disintegrationRequest,
         )
@@ -398,15 +591,103 @@ fun LibraryScreen(
                                 }
                             },
                         )
+                        StreamingServicesSheetHost(
+                            visible = showLibraryStreamingSheet &&
+                                sourceMode == LibraryViewMode.Saved &&
+                                streamingServicesEnabled &&
+                                streamingServicesLayout == StreamingServicesLayout.SHEET,
+                            options = streamingProviderOptions,
+                            selectedIds = librarySelectedStreamingProviders,
+                            myServices = myStreamingProviders,
+                            available = streamingAvailable,
+                            offerFilter = libraryStreamingOfferFilter,
+                            classifiedSubscriptionProviders = classifiedSubscriptionProviders,
+                            classifiedFreeProviders = classifiedFreeProviders,
+                            classifiedRentBuyProviders = classifiedRentBuyProviders,
+                            availableProviderIdsForType = streamingAvailableProviderIds,
+                            onToggle = onLibraryStreamingProviderToggled,
+                            onOfferFilterSelected = onLibraryStreamingOfferSelected,
+                            onClear = onLibraryStreamingFacetCleared,
+                            highlightedOfferFilter = if (libraryStreamingEngaged) {
+                                libraryStreamingOfferFilter
+                            } else {
+                                null
+                            },
+                            onDismiss = { showLibraryStreamingSheet = false },
+                        )
+                        val showStreamingClear = sourceMode == LibraryViewMode.Saved &&
+                            streamingServicesEnabled &&
+                            libraryStreamingEngaged &&
+                            librarySelectedStreamingProviders.isNotEmpty()
+                        // Same block as Discover: toggle row and Clear action in one spacedBy
+                        // column inside the sticky header, not after the list item gap.
+                        // 5.5dp (not Discover's 4dp): the pill's touch-target bounds overflow
+                        // its layout box inside the custom tabs Layout, eating ~2dp of the gap;
+                        // measured on device this reproduces Discover's toggle->Clear distance.
+                        Column(verticalArrangement = Arrangement.spacedBy(5.5.dp)) {
                         LibrarySourceSwitch(
                             selectedMode = sourceMode,
                             showServers = hasServers,
                             onModeSelected = { mode ->
                                 sourceModeName = mode.name
                             },
+                            streamingToggle = if (
+                                sourceMode == LibraryViewMode.Saved && streamingServicesEnabled
+                            ) {
+                                {
+                                        StreamingFiltersToggleButton(
+                                        options = streamingProviderOptions,
+                                        selectedIds = librarySelectedStreamingProviders,
+                                        myServices = myStreamingProviders,
+                                        offerFilter = libraryStreamingOfferFilter,
+                                        classifiedSubscriptionProviders = classifiedSubscriptionProviders,
+                                        classifiedFreeProviders = classifiedFreeProviders,
+                                        classifiedRentBuyProviders = classifiedRentBuyProviders,
+                                        availableProviderIdsForType = streamingAvailableProviderIds,
+                                        expanded = libraryStreamingFiltersExpanded,
+                                        onClick = {
+                                            if (streamingServicesLayout == StreamingServicesLayout.SHEET) {
+                                                showLibraryStreamingSheet = true
+                                            } else {
+                                                libraryStreamingFiltersExpanded = !libraryStreamingFiltersExpanded
+                                            }
+                                        },
+                                        engaged = libraryStreamingEngaged,
+                                        showExpansionArrow = streamingServicesLayout == StreamingServicesLayout.RAIL,
+                                        onLongClick = {
+                                            if (libraryStreamingEngaged) {
+                                                libraryStreamingEngaged = false
+                                                libraryStreamingOfferName = StreamingOfferFilter.ALL.name
+                                            } else {
+                                                libraryStreamingEngaged = true
+                                            }
+                                        },
+                                        onLongClickLabel = stringResource(Res.string.library_streaming_toggle_filters),
+                                        )
+                                }
+                            } else {
+                                null
+                            },
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        if (showStreamingClear) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                TextButton(onClick = onLibraryStreamingFacetCleared) {
+                                    Text(text = stringResource(Res.string.action_clear))
+                                }
+                            }
+                        }
+                        }
+                        // With Clear visible, the gap down to the chips below is the list item
+                        // gap alone (same as Discover); without it, keep the usual 6dp spacer.
+                        Spacer(
+                            modifier = Modifier.height(if (showStreamingClear) 0.dp else 6.dp),
+                        )
                     }
                 }
             }
@@ -529,31 +810,83 @@ fun LibraryScreen(
                                 onYearSelected = { year -> libraryYear = year },
                                 onWatchedFilterSelected = { filter -> libraryWatchedFilterName = filter.name },
                                 onSortSelected = LibraryDisplaySettingsRepository::setSortOption,
+                                streamingOptions = streamingProviderOptions,
+                                streamingSelectedIds = librarySelectedStreamingProviders,
+                                myStreamingProviders = myStreamingProviders,
+                                streamingAvailable = streamingAvailable,
+                                streamingOfferFilter = libraryStreamingOfferFilter,
+                                classifiedSubscriptionProviders = classifiedSubscriptionProviders,
+                                classifiedFreeProviders = classifiedFreeProviders,
+                                classifiedRentBuyProviders = classifiedRentBuyProviders,
+                                streamingAvailableProviderIds = streamingAvailableProviderIds,
+                                streamingServicesEnabled = streamingServicesEnabled,
+                                streamingEngaged = libraryStreamingEngaged,
+                                streamingServicesLayout = streamingServicesLayout,
+                                streamingFiltersExpanded = libraryStreamingFiltersExpanded,
+                                onStreamingProviderToggled = onLibraryStreamingProviderToggled,
+                                onStreamingOfferFilterSelected = onLibraryStreamingOfferSelected,
+                                streamingLoadingProgress = streamingLoadingProgress,
                                 modifier = libraryContentTransitionModifier()
                                     .padding(horizontal = 16.dp),
                             )
                         }
                         when (displaySettings.layoutMode) {
-                            LibraryLayoutMode.HORIZONTAL -> librarySections(
-                                displaySections = librarySectionsDisplay,
-                                watchedKeys = watchedUiState.watchedKeys,
-                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                sortOption = effectiveSortOption,
-                                posterPattern = effectivePosterPattern,
-                                onPosterClick = onPosterClick,
-                                onSectionViewAllClick = onSectionViewAllClick,
-                                onPosterLongClick = onPosterLongClick,
-                                onDisintegrated = disintegration::onExited,
-                            )
-                            LibraryLayoutMode.VERTICAL -> libraryVerticalContent(
-                                projection = verticalProjection,
-                                columns = gridColumns,
-                                watchedKeys = watchedUiState.watchedKeys,
-                                fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
-                                posterPattern = effectivePosterPattern,
-                                onPosterClick = onPosterClick,
-                                onPosterLongClick = onPosterLongClick,
-                            )
+                            LibraryLayoutMode.HORIZONTAL -> {
+                                if (
+                                    libraryStreamingFilterActive &&
+                                    streamingLoadingProgress == null &&
+                                    filteredSortedSections.isEmpty()
+                                ) {
+                                    item {
+                                        HomeEmptyStateCard(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            title = stringResource(Res.string.library_streaming_no_matches_title),
+                                            message = stringResource(Res.string.library_streaming_no_matches_message),
+                                            actionLabel = stringResource(Res.string.action_clear),
+                                            onActionClick = onLibraryStreamingProvidersCleared,
+                                        )
+                                    }
+                                } else {
+                                    librarySections(
+                                        displaySections = librarySectionsDisplay,
+                                        watchedKeys = watchedUiState.watchedKeys,
+                                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                        sortOption = effectiveSortOption,
+                                        posterPattern = effectivePosterPattern,
+                                        onPosterClick = onPosterClick,
+                                        onSectionViewAllClick = onSectionViewAllClick,
+                                        onPosterLongClick = onPosterLongClick,
+                                        onDisintegrated = disintegration::onExited,
+                                    )
+                                }
+                            }
+                            LibraryLayoutMode.VERTICAL -> {
+                                if (
+                                    libraryStreamingFilterActive &&
+                                    streamingLoadingProgress == null &&
+                                    verticalProjection.entries.isEmpty()
+                                ) {
+                                    item {
+                                        HomeEmptyStateCard(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            title = stringResource(Res.string.library_streaming_no_matches_title),
+                                            message = stringResource(Res.string.library_streaming_no_matches_message),
+                                            actionLabel = stringResource(Res.string.action_clear),
+                                            onActionClick = onLibraryStreamingProvidersCleared,
+                                        )
+                                    }
+                                } else {
+                                    libraryVerticalContent(
+                                        projection = verticalProjection,
+                                        columns = gridColumns,
+                                        watchedKeys = watchedUiState.watchedKeys,
+                                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                                        posterPattern = effectivePosterPattern,
+                                        onPosterClick = onPosterClick,
+                                        onPosterLongClick = onPosterLongClick,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -767,29 +1100,63 @@ private fun LibrarySourceSwitch(
     showServers: Boolean,
     onModeSelected: (LibraryViewMode) -> Unit,
     modifier: Modifier = Modifier,
+    streamingToggle: (@Composable () -> Unit)? = null,
 ) {
-    Row(
+    // The streaming toggle shares the tab line pinned to the end whenever tabs + toggle fit;
+    // only when they overflow (e.g. with the Servers tab present) does it drop to its own
+    // second line, pushed below the tabs.
+    Layout(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LibraryChip(
-            label = stringResource(Res.string.library_source_saved),
-            selected = selectedMode == LibraryViewMode.Saved,
-            onClick = { onModeSelected(LibraryViewMode.Saved) },
-        )
-        LibraryChip(
-            label = stringResource(Res.string.library_source_cloud),
-            selected = selectedMode == LibraryViewMode.Cloud,
-            onClick = { onModeSelected(LibraryViewMode.Cloud) },
-        )
-        if (showServers) {
-            LibraryChip(
-                label = stringResource(Res.string.library_source_servers),
-                selected = selectedMode == LibraryViewMode.Servers,
-                onClick = { onModeSelected(LibraryViewMode.Servers) },
-            )
-        }
-    }
+        content = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LibraryChip(
+                    label = stringResource(Res.string.library_source_saved),
+                    selected = selectedMode == LibraryViewMode.Saved,
+                    onClick = { onModeSelected(LibraryViewMode.Saved) },
+                )
+                LibraryChip(
+                    label = stringResource(Res.string.library_source_cloud),
+                    selected = selectedMode == LibraryViewMode.Cloud,
+                    onClick = { onModeSelected(LibraryViewMode.Cloud) },
+                )
+                if (showServers) {
+                    LibraryChip(
+                        label = stringResource(Res.string.library_source_servers),
+                        selected = selectedMode == LibraryViewMode.Servers,
+                        onClick = { onModeSelected(LibraryViewMode.Servers) },
+                    )
+                }
+            }
+            if (streamingToggle != null) {
+                streamingToggle()
+            }
+        },
+        measurePolicy = { measurables, constraints ->
+            val spacingPx = 8.dp.roundToPx()
+            val boundedMaxWidth = constraints.maxWidth.takeIf { it != Constraints.Infinity }
+            val childMaxWidth = boundedMaxWidth ?: Constraints.Infinity
+            val tabsPlaceable = measurables[0].measure(Constraints(maxWidth = childMaxWidth))
+            val togglePlaceable = measurables.getOrNull(1)?.measure(Constraints(maxWidth = childMaxWidth))
+            if (togglePlaceable == null) {
+                layout(boundedMaxWidth ?: tabsPlaceable.width, tabsPlaceable.height) {
+                    tabsPlaceable.placeRelative(0, 0)
+                }
+            } else if (boundedMaxWidth == null || tabsPlaceable.width + spacingPx + togglePlaceable.width <= boundedMaxWidth) {
+                val width = boundedMaxWidth ?: (tabsPlaceable.width + spacingPx + togglePlaceable.width)
+                val height = maxOf(tabsPlaceable.height, togglePlaceable.height)
+                layout(width, height) {
+                    tabsPlaceable.placeRelative(0, (height - tabsPlaceable.height) / 2)
+                    togglePlaceable.placeRelative(width - togglePlaceable.width, (height - togglePlaceable.height) / 2)
+                }
+            } else {
+                val height = tabsPlaceable.height + spacingPx + togglePlaceable.height
+                layout(boundedMaxWidth, height) {
+                    tabsPlaceable.placeRelative(0, 0)
+                    togglePlaceable.placeRelative(boundedMaxWidth - togglePlaceable.width, tabsPlaceable.height + spacingPx)
+                }
+            }
+        },
+    )
 }
 
 @Composable

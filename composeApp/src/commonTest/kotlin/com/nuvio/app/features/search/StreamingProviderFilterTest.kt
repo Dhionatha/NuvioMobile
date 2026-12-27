@@ -8,12 +8,29 @@ import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.collection.StreamingOfferFilter
 import com.nuvio.app.features.collection.TmdbCollectionMediaType
 import com.nuvio.app.features.settings.StreamingServicesLayout
+import com.nuvio.app.features.settings.ThemeSettingsRepository
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StreamingProviderFilterTest {
+
+    // Streaming filters now also require TMDB enrichment to be enabled.
+    @BeforeTest
+    fun enableTmdbEnrichment() {
+        TmdbSettingsRepository.setEnabled(true)
+        ThemeSettingsRepository.setStreamingServicesMasterEnabled(true)
+    }
+
+    @AfterTest
+    fun disableTmdbEnrichment() {
+        TmdbSettingsRepository.setEnabled(false)
+        ThemeSettingsRepository.setStreamingServicesMasterEnabled(false)
+    }
 
     @Test
     fun `toggle and clear update the discover streaming selection`() {
