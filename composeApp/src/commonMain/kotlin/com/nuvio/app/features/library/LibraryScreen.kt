@@ -653,6 +653,7 @@ fun LibraryScreen(
                                             }
                                         },
                                         engaged = libraryStreamingEngaged,
+                                        showExpansionArrow = streamingServicesLayout == StreamingServicesLayout.RAIL,
                                         onLongClick = {
                                             if (libraryStreamingEngaged) {
                                                 libraryStreamingEngaged = false

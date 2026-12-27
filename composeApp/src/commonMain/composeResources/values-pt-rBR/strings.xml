@@ -1812,7 +1812,7 @@
     <string name="settings_library_streaming_services_enabled_description">Mostrar os filtros de serviços de streaming na tela Biblioteca.</string>
     <string name="settings_library_streaming_layout_rail_description">Os serviços aparecem em uma fileira rolável na tela Biblioteca.</string>
     <string name="settings_tmdb_streaming_master_title">Serviços de streaming</string>
-    <string name="settings_tmdb_streaming_master_description">Quando desativado, os filtros de serviços de streaming ficam ocultos no Descobrir e na Biblioteca, independentemente das configurações individuais em Layout.</string>
+    <string name="settings_tmdb_streaming_master_description">Quando desativado, os filtros de serviços de streaming ficam ocultos em Descobrir e na Biblioteca, independentemente das configurações individuais em Layout.</string>
     <string name="discover_offer_my_services">Meus Serviços</string>
     <string name="discover_offer_subscription">Assinaturas</string>
     <string name="discover_offer_rent_buy">Comprar/Alugar</string>
