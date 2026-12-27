@@ -26,9 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -596,6 +600,41 @@ internal fun StreamingFiltersToggleButton(
                     tint = tokens.colors.textMuted,
                     modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
                 )
+            }
+        }
+        if (engaged && offerFilter != StreamingOfferFilter.ALL) {
+            val facetIcon = when (offerFilter) {
+                StreamingOfferFilter.SUBSCRIPTION -> Icons.Rounded.Subscriptions
+                StreamingOfferFilter.RENT_BUY -> Icons.Rounded.ShoppingCart
+                StreamingOfferFilter.FREE -> Icons.Rounded.CardGiftcard
+                StreamingOfferFilter.MY_SERVICES -> Icons.Rounded.Star
+                StreamingOfferFilter.ALL -> null
+            }
+            if (facetIcon != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-4).dp, y = 4.dp)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(tokens.colors.accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = facetIcon,
+                        contentDescription = stringResource(
+                            when (offerFilter) {
+                                StreamingOfferFilter.SUBSCRIPTION -> Res.string.discover_offer_subscription
+                                StreamingOfferFilter.RENT_BUY -> Res.string.discover_offer_rent_buy
+                                StreamingOfferFilter.FREE -> Res.string.discover_offer_free
+                                StreamingOfferFilter.MY_SERVICES -> Res.string.discover_offer_my_services
+                                StreamingOfferFilter.ALL -> Res.string.discover_offer_all
+                            },
+                        ),
+                        tint = tokens.colors.onAccent,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
             }
         }
         if (badgeCount > 0) {

@@ -317,6 +317,7 @@ private fun StreamingFiltersToggleButton(
         availableProviderIdsForType = state.typeStreamingProviderIds,
         expanded = expanded,
         onClick = onClick,
+        engaged = state.isTmdbDiscoverActive,
         showExpansionArrow = state.streamingServicesLayout == StreamingServicesLayout.RAIL,
     )
 }
