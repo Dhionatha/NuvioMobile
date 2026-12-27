@@ -1,6 +1,7 @@
 package com.nuvio.app.features.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -533,6 +534,13 @@ internal fun StreamingFiltersToggleButton(
                         tokens.colors.accent.copy(alpha = tokens.opacity.selected)
                     } else {
                         tokens.colors.surface
+                    },
+                )
+                .then(
+                    if (engaged) {
+                        Modifier.border(1.dp, tokens.colors.accent, RoundedCornerShape(percent = 50))
+                    } else {
+                        Modifier
                     },
                 )
                 .then(
