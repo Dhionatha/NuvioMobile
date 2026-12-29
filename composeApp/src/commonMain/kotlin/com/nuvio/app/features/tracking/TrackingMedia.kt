@@ -44,6 +44,16 @@ data class TrackingExternalIds(
         )
 }
 
+internal fun TrackingExternalIds.hasSharedIdentityWith(other: TrackingExternalIds): Boolean =
+    (simkl != null && simkl == other.simkl) ||
+        (!imdb.isNullOrBlank() && imdb.equals(other.imdb, ignoreCase = true)) ||
+        (tmdb != null && tmdb == other.tmdb) ||
+        (!tvdb.isNullOrBlank() && tvdb.equals(other.tvdb, ignoreCase = true)) ||
+        (mal != null && mal == other.mal) ||
+        (anidb != null && anidb == other.anidb) ||
+        (anilist != null && anilist == other.anilist) ||
+        (kitsu != null && kitsu == other.kitsu)
+
 data class TrackingEpisode(
     val season: Int? = null,
     val number: Int,

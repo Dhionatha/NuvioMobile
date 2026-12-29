@@ -13,6 +13,7 @@ import com.nuvio.app.features.library.sync.consumeCursorPages
 import com.nuvio.app.features.library.sync.libraryDeltaPageSize
 import com.nuvio.app.features.library.sync.librarySnapshotPageSize
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.tracking.TrackingLibraryProvider
@@ -26,6 +27,9 @@ import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.supportsContentType
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode as resolveEffectiveLibrarySourceMode
+import com.nuvio.app.features.tracking.mirroredToggleAdding
+import com.nuvio.app.features.tracking.mirroredWatchlistMembership
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -69,6 +73,7 @@ object LibraryRepository {
     private val nuvioSyncMutex = Mutex()
     private val persistenceLock = SynchronizedObject()
     private val lastPersistedRevisionByProfile = mutableMapOf<Int, Long>()
+    private var lastBackfilledToken: LibraryProfileToken? = null
     internal var syncAdapter: LibrarySyncAdapter = SupabaseLibrarySyncAdapter
 
     init {
@@ -131,6 +136,7 @@ object LibraryRepository {
         }
         TrackingProviderRegistry.connectedLibraryProviders().forEach(TrackingLibraryProvider::prepare)
         activeLibraryProvider()?.let(::refreshLibraryProviderAsync)
+        scheduleExternalIdBackfill(localState.snapshot().token)
     }
 
     fun onProfileChanged(profileId: Int) {
@@ -138,6 +144,7 @@ object LibraryRepository {
         if (profileId == current.token.profileId && current.hasLoaded) return
 
         if (!loadFromDisk(profileId)) return
+        scheduleExternalIdBackfill(localState.snapshot().token)
         TrackingProviderRegistry.libraryProviders().forEach(TrackingLibraryProvider::onProfileChanged)
         TrackingProviderRegistry.connectedLibraryProviders().forEach(TrackingLibraryProvider::prepare)
         activeLibraryProvider()?.let(::refreshLibraryProviderAsync)
@@ -181,6 +188,40 @@ object LibraryRepository {
         }
         if (shouldPublish) publish()
         return loaded
+    }
+
+    /**
+     * Once per profile load, completes the missing IMDb/TMDB side of locally stored
+     * items (saved before enrichment existed, or synced from another device — the sync
+     * payload carries no external IDs). Without this, cross-catalog alias matching
+     * cannot recognize those titles under their other ID system.
+     */
+    private fun scheduleExternalIdBackfill(token: LibraryProfileToken) {
+        val shouldSchedule = synchronized(loadLock) {
+            if (lastBackfilledToken == token) {
+                false
+            } else {
+                lastBackfilledToken = token
+                true
+            }
+        }
+        if (!shouldSchedule) return
+        syncScope.launch {
+            val items = localState.snapshot().takeIf { snapshot -> snapshot.token == token }?.items.orEmpty()
+            var lastSnapshot: LibraryLocalSnapshot? = null
+            items.forEach { stored ->
+                if (!isActiveOperation(token)) return@launch
+                val ids = stored.externalIds()
+                if (!ids.imdb.isNullOrBlank() && ids.tmdb != null) return@forEach
+                val enriched = stored.withResolvedExternalIds()
+                if (enriched.imdbId == stored.imdbId && enriched.tmdbId == stored.tmdbId) return@forEach
+                lastSnapshot = localState.upsert(enriched.copy(savedAtEpochMs = stored.savedAtEpochMs))
+            }
+            val snapshot = lastSnapshot ?: return@launch
+            if (!isActiveOperation(token)) return@launch
+            persist(snapshot)
+            publish()
+        }
     }
 
     private fun completeLoadFromDisk(token: LibraryProfileToken): Boolean {
@@ -307,22 +348,42 @@ object LibraryRepository {
         toggleSavedInternal(item, confirmedRemovalProviders)
     }
 
+    /**
+     * Explicit removal used by the Library screen remove action when mirroring is on:
+     * always removes the watchlist / plan-to-watch marker everywhere instead of
+     * toggling based on the active source (which could re-add it).
+     */
+    suspend fun removeSavedMirrored(
+        item: LibraryItem,
+        confirmedRemovalProviders: Set<TrackingProviderId> = emptySet(),
+    ): TrackingMembershipApplyResult = withAddonLibraryEvent(item.id, item.type) {
+        ensureLoaded()
+        if (item.isServerItem) throw IllegalStateException(getString(Res.string.library_server_title_unsupported))
+        toggleSavedMirrored(item, confirmedRemovalProviders, forcedAdding = false)
+    }
+
     private suspend fun toggleSavedInternal(
         item: LibraryItem,
         confirmedRemovalProviders: Set<TrackingProviderId>,
     ): TrackingMembershipApplyResult {
         ensureLoaded()
 
+        val enrichedItem = item.withResolvedExternalIds()
+        TrackingSettingsRepository.ensureLoaded()
+        if (TrackingSettingsRepository.uiState.value.mirrorWatchlistToAllSources && !enrichedItem.isServerItem) {
+            return toggleSavedMirrored(enrichedItem, confirmedRemovalProviders)
+        }
+
         activeLibraryProvider()?.let { provider ->
-            if (item.isServerItem) throw IllegalStateException(getString(Res.string.library_server_title_unsupported))
-            val providerMembership = provider.membership(item)
+            if (enrichedItem.isServerItem) throw IllegalStateException(getString(Res.string.library_server_title_unsupported))
+            val providerMembership = provider.membership(enrichedItem)
             val desiredMembership = provider.toggledDefaultMembership(providerMembership)
             log.i {
                 "toggleSaved routed to ${provider.providerId.storageId} library source " +
                     "item=${item.id} type=${item.type} profile=${localState.snapshot().token.profileId}"
             }
             return applyMembershipChanges(
-                item = item,
+                rawItem = enrichedItem,
                 desiredMembership = desiredMembership,
                 confirmedRemovalProviders = confirmedRemovalProviders,
                 targetProviderIds = setOf(provider.providerId),
@@ -330,11 +391,115 @@ object LibraryRepository {
             )
         }
 
-        return toggleLocalSavedInternal(item)
+        return toggleLocalSavedInternal(enrichedItem)
     }
 
-    private fun toggleLocalSavedInternal(item: LibraryItem): TrackingMembershipApplyResult {
-        val savedItem = item.copy(savedAtEpochMs = LibraryClock.nowEpochMs(), statusUpdatedAt = 0L)
+    /**
+     * Mirrored toggle: flip only the watchlist / plan-to-watch marker in every connected
+     * source (and the local Nuvio library), never other lists or non-plan statuses.
+     * Simkl has a single exclusive status, so an item tracked with another status is
+     * left alone instead of being downgraded to plan-to-watch (or cleared).
+     */
+    private suspend fun toggleSavedMirrored(
+        item: LibraryItem,
+        confirmedRemovalProviders: Set<TrackingProviderId>,
+        forcedAdding: Boolean? = null,
+    ): TrackingMembershipApplyResult {
+        val adding = forcedAdding ?: mirroredAdding(item, activeLibraryProvider())
+        val desiredMembership = linkedMapOf<String, Boolean>()
+        TrackingProviderRegistry.connectedLibraryProviders().forEach { provider ->
+            mirroredWatchlistMembership(
+                providerId = provider.providerId,
+                tabs = provider.snapshot().tabs,
+                currentMembership = provider.membership(item),
+                adding = adding,
+            )?.let { membership -> desiredMembership += membership }
+        }
+        val currentLocalStatus = (localState.find(item.id, item.type)
+            ?: localState.findByExternalIds(item.id, item.externalIds(), item.type))?.effectiveStatus
+        val localAddedStatus = if (adding && currentLocalStatus == null) initialStatus(item) else null
+        when {
+            localAddedStatus != null -> desiredMembership += localLibraryMembership(localAddedStatus)
+            !adding && currentLocalStatus == TrackingListStatus.PLAN_TO_WATCH ->
+                desiredMembership += localLibraryMembership(null)
+        }
+        log.i {
+            "toggleSaved mirrored adding=$adding item=${item.id} type=${item.type} " +
+                "profile=${localState.snapshot().token.profileId}"
+        }
+        return applyMembershipChanges(
+            rawItem = item,
+            desiredMembership = desiredMembership,
+            confirmedRemovalProviders = confirmedRemovalProviders,
+            targetProviderIds = null,
+            updateLocal = true,
+            throwOnProviderFailure = false,
+        )
+    }
+
+    private suspend fun mirroredAdding(item: LibraryItem, activeProvider: TrackingLibraryProvider?): Boolean {
+        if (activeProvider == null) {
+            return localState.find(item.id, item.type)?.effectiveStatus == null
+        }
+        return mirroredToggleAdding(
+            providerId = activeProvider.providerId,
+            tabs = activeProvider.snapshot().tabs,
+            membership = activeProvider.membership(item),
+            contains = activeProvider.contains(item.id, item.type),
+        )
+    }
+
+    /**
+     * Fills the missing side of the IMDb/TMDB pair (best effort, cached in [TmdbService])
+     * so the same title saved from an addon catalog (`tt…`) and from the streaming
+     * catalog (`tmdb:…`) is recognized as one item by local lookups. Failures are
+     * ignored: the item keeps the identities it already had.
+     */
+    private suspend fun LibraryItem.withResolvedExternalIds(): LibraryItem {
+        val parsed = parseTrackingExternalIds(id)
+        val knownTmdbId = tmdbId ?: parsed.tmdb?.toInt()
+        var knownImdbId = imdbId?.takeIf { imdb -> imdb.isNotBlank() } ?: parsed.imdb
+        if (knownImdbId.isNullOrBlank() && knownTmdbId != null) {
+            knownImdbId = resolveTmdbImdbId(knownTmdbId, type)
+        }
+        var knownTmdb = knownTmdbId
+        if (knownTmdb == null && !knownImdbId.isNullOrBlank()) {
+            knownTmdb = resolveImdbTmdbId(knownImdbId, type)
+        }
+        return if (knownImdbId == imdbId && knownTmdb == tmdbId) {
+            this
+        } else {
+            copy(imdbId = knownImdbId, tmdbId = knownTmdb)
+        }
+    }
+
+    private suspend fun resolveTmdbImdbId(tmdbId: Int, type: String): String? = try {
+        TmdbService.tmdbToImdb(tmdbId, type)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        null
+    }
+
+    private suspend fun resolveImdbTmdbId(imdbId: String, type: String): Int? = try {
+        TmdbService.ensureTmdbId(imdbId, type)?.toIntOrNull()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        null
+    }
+
+    private suspend fun toggleLocalSavedInternal(item: LibraryItem): TrackingMembershipApplyResult {
+        val existing = localState.find(item.id, item.type)
+            ?: localState.findByExternalIds(item.id, item.externalIds(), item.type)
+        if (existing != null && !existing.id.equals(item.id, ignoreCase = true)) {
+            // Same title saved under another ID system: toggling removes that entry
+            // instead of storing a duplicate under this item's ID.
+            remove(existing.id, existing.type)
+            return TrackingMembershipApplyResult()
+        }
+        val savedItem = item.withResolvedExternalIds()
+            .copy(savedAtEpochMs = LibraryClock.nowEpochMs(), statusUpdatedAt = 0L)
         val initialStatus = initialStatus(savedItem)
         val result = localState.toggle(savedItem.copy(status = initialStatus))
         if (result.isSaved) {
@@ -410,19 +575,58 @@ object LibraryRepository {
         activeLibraryProvider()?.let { provider -> return provider.contains(id, type) }
 
         return if (type != null) {
-            localState.contains(id, type)
+            localState.contains(id, type) ||
+                localState.findByExternalIds(id, parseTrackingExternalIds(id), type) != null
         } else {
-            localState.containsId(id)
+            localState.containsId(id) ||
+                localState.findByExternalIds(id, parseTrackingExternalIds(id), null) != null
         }
     }
 
     fun membershipLookup(): LibraryMembershipLookup {
         ensureLoaded()
 
-        activeLibraryProvider()?.let { provider -> return provider.membershipLookup() }
+        TrackingSettingsRepository.ensureLoaded()
+        val localLookup = localMembershipLookup()
+        if (!TrackingSettingsRepository.uiState.value.mirrorWatchlistToAllSources) {
+            return activeLibraryProvider()?.membershipLookup() ?: localLookup
+        }
 
+        // Mirroring on: an item only counts as saved when every destination the mirror
+        // maintains holds it — the local library plus every connected tracker. Provider
+        // lookups are also tried under the other ID system via the enriched local pairs.
+        val providerLookups = TrackingProviderRegistry.connectedLibraryProviders()
+            .map { provider -> provider.membershipLookup() }
+        if (providerLookups.isEmpty()) return localLookup
+        return LibraryMembershipLookup { itemId, itemType ->
+            localLookup.contains(itemId, itemType) &&
+                providerLookups.all { lookup ->
+                    candidateIdsForLookup(itemId, itemType).any { candidate -> lookup.contains(candidate, itemType) }
+                }
+        }
+    }
+
+    private fun localMembershipLookup(): LibraryMembershipLookup {
         val keys = localState.keys()
-        return LibraryMembershipLookup { itemId, itemType -> libraryItemKey(itemId, itemType) in keys }
+        val aliasKeys = localState.snapshot().items
+            .flatMapTo(mutableSetOf()) { item -> item.membershipAliasKeys() }
+        return LibraryMembershipLookup { itemId, itemType ->
+            libraryItemKey(itemId, itemType) in keys ||
+                membershipAliasKeys(itemId, itemType).any { alias -> alias in aliasKeys }
+        }
+    }
+
+    /** The queried ID plus its cross-system counterparts known from the enriched local items. */
+    private fun candidateIdsForLookup(itemId: String, itemType: String): Set<String> {
+        val candidates = linkedSetOf(itemId)
+        val stored = localState.find(itemId, itemType)
+            ?: localState.findByExternalIds(itemId, parseTrackingExternalIds(itemId), itemType)
+        if (stored != null) {
+            candidates += stored.id
+            stored.imdbId?.takeIf { imdb -> imdb.isNotBlank() }?.let { candidates += it }
+            stored.tmdbId?.let { candidates += "tmdb:$it" }
+        }
+        return candidates
     }
 
     fun savedItem(id: String): LibraryItem? {
@@ -431,6 +635,7 @@ object LibraryRepository {
         activeLibraryProvider()?.let { provider -> return provider.find(id) }
 
         return localState.findById(id)
+            ?: localState.findByExternalIds(id, parseTrackingExternalIds(id), null)
     }
 
     fun libraryListTabs(item: LibraryItem? = null): List<TrackingLibraryTab> =
@@ -456,11 +661,13 @@ object LibraryRepository {
 
     suspend fun getMembershipSnapshot(item: LibraryItem): Map<String, Boolean> {
         ensureLoaded()
-        val localStatus = localState.find(item.id, item.type)?.effectiveStatus
+        val enrichedItem = item.withResolvedExternalIds()
+        val localStatus = (localState.find(enrichedItem.id, enrichedItem.type)
+            ?: localState.findByExternalIds(enrichedItem.id, enrichedItem.externalIds(), enrichedItem.type))?.effectiveStatus
         val memberships = linkedMapOf<String, Boolean>()
-        if (!item.isServerItem) {
+        if (!enrichedItem.isServerItem) {
             TrackingProviderRegistry.connectedLibraryProviders().forEach { provider ->
-                memberships += provider.membership(item)
+                memberships += provider.membership(enrichedItem)
             }
         }
         return libraryMembershipWithLocal(localStatus = localStatus, providerMembership = memberships)
@@ -472,7 +679,7 @@ object LibraryRepository {
         confirmedRemovalProviders: Set<TrackingProviderId> = emptySet(),
     ): TrackingMembershipApplyResult = withAddonLibraryEvent(item.id, item.type) {
         applyMembershipChanges(
-            item = item,
+            rawItem = item,
             desiredMembership = desiredMembership,
             confirmedRemovalProviders = confirmedRemovalProviders,
             targetProviderIds = null,
@@ -496,15 +703,18 @@ object LibraryRepository {
     }
 
     private suspend fun applyMembershipChanges(
-        item: LibraryItem,
+        rawItem: LibraryItem,
         desiredMembership: Map<String, Boolean>,
         confirmedRemovalProviders: Set<TrackingProviderId>,
         targetProviderIds: Set<TrackingProviderId>?,
         updateLocal: Boolean,
+        throwOnProviderFailure: Boolean = true,
     ): TrackingMembershipApplyResult {
         ensureLoaded()
+        val item = rawItem.withResolvedExternalIds()
         val localDesired = selectedLocalLibraryStatus(desiredMembership)
-        val currentLocalStatus = localState.find(item.id, item.type)?.effectiveStatus
+        val currentLocalStatus = (localState.find(item.id, item.type)
+            ?: localState.findByExternalIds(item.id, item.externalIds(), item.type))?.effectiveStatus
         val profileId = localState.snapshot().token.profileId
         val requestedChanges = TrackingProviderRegistry.connectedLibraryProviders()
             .filter { provider -> targetProviderIds == null || provider.providerId in targetProviderIds }
@@ -538,6 +748,7 @@ object LibraryRepository {
         }
 
         var firstFailure: Throwable? = null
+        val failedProviderIds = mutableListOf<TrackingProviderId>()
         val resolutions = mutableListOf<TrackingMembershipResolution>()
         providerChanges.forEach { (provider, providerMembership) ->
             try {
@@ -551,19 +762,24 @@ object LibraryRepository {
                 throw error
             } catch (error: Throwable) {
                 if (firstFailure == null) firstFailure = error
+                failedProviderIds += provider.providerId
                 log.e(error) { "Failed to update ${provider.providerId.storageId} library membership" }
             }
         }
         publish()
-        firstFailure?.let { throw it }
-        return TrackingMembershipApplyResult(resolutions = resolutions)
+        if (throwOnProviderFailure) firstFailure?.let { throw it }
+        return TrackingMembershipApplyResult(
+            resolutions = resolutions,
+            failedProviderIds = failedProviderIds,
+        )
     }
 
-    private fun applyLocalStatus(item: LibraryItem, status: TrackingListStatus?) {
+    private suspend fun applyLocalStatus(item: LibraryItem, status: TrackingListStatus?) {
         val existing = localState.find(item.id, item.type)
+            ?: localState.findByExternalIds(item.id, item.externalIds(), item.type)
         when {
-            status == null -> remove(item.id, item.type)
-            existing == null -> save(item.copy(status = status, statusUpdatedAt = 0L))
+            status == null -> remove(existing?.id ?: item.id, existing?.type ?: item.type)
+            existing == null -> save(item.withResolvedExternalIds().copy(status = status, statusUpdatedAt = 0L))
             else -> applyStatusChanges(
                 listOf(
                     LibraryStatusChange(
@@ -623,7 +839,7 @@ object LibraryRepository {
             listKey = listKey,
         )
         return applyMembershipChanges(
-            item = item,
+            rawItem = item,
             desiredMembership = desiredMembership,
             confirmedRemovalProviders = confirmedRemovalProviders,
             targetProviderIds = targetProvider?.let { provider -> setOf(provider.providerId) }.orEmpty(),

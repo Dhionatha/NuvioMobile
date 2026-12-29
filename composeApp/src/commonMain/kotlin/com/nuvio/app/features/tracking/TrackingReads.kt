@@ -59,6 +59,60 @@ fun toggleTrackingLibraryMembership(
     }
 }
 
+/**
+ * Whether a mirrored toggle should add or remove, derived from the effective source's
+ * own watchlist marker. Simkl has no separate watchlist list, so any selected status
+ * counts as saved; other providers key off their WATCHLIST tab specifically.
+ */
+internal fun mirroredToggleAdding(
+    providerId: TrackingProviderId,
+    tabs: List<TrackingLibraryTab>,
+    membership: Map<String, Boolean>,
+    contains: Boolean,
+): Boolean {
+    if (providerId == TrackingProviderId.SIMKL) {
+        return membership.values.none { selected -> selected }
+    }
+    val watchlistKey = tabs.firstOrNull { tab ->
+        tab.kind == TrackingLibraryTabKind.WATCHLIST && tab.providerId == providerId
+    }?.key
+    return if (watchlistKey != null) {
+        membership[watchlistKey] != true
+    } else {
+        !contains
+    }
+}
+
+/**
+ * Desired membership that flips only the watchlist / plan-to-watch marker of a provider,
+ * preserving every other list membership. Returns null when the provider must be left
+ * untouched: already in the desired watchlist state, or — for Simkl, whose status is
+ * exclusive — tracked with a non-plan status (never downgraded or cleared).
+ */
+internal fun mirroredWatchlistMembership(
+    providerId: TrackingProviderId,
+    tabs: List<TrackingLibraryTab>,
+    currentMembership: Map<String, Boolean>,
+    adding: Boolean,
+): Map<String, Boolean>? {
+    val watchlistKey = tabs.firstOrNull { tab ->
+        tab.kind == TrackingLibraryTabKind.WATCHLIST && tab.providerId == providerId
+    }?.key ?: return null
+    if (providerId == TrackingProviderId.SIMKL) {
+        if (adding) {
+            val hasOtherStatus = tabs
+                .filter { tab -> tab.kind == TrackingLibraryTabKind.STATUS && tab.selectionGroup != null }
+                .any { tab -> currentMembership[tab.key] == true }
+            if (hasOtherStatus) return null
+            return currentMembership.mapValues { false }.toMutableMap().apply { this[watchlistKey] = true }
+        }
+        if (currentMembership[watchlistKey] != true) return null
+        return currentMembership.mapValues { false }
+    }
+    if ((currentMembership[watchlistKey] == true) == adding) return null
+    return currentMembership.toMutableMap().apply { this[watchlistKey] = adding }
+}
+
 data class TrackingLibrarySnapshot(
     val items: List<LibraryItem> = emptyList(),
     val sections: List<LibrarySection> = emptyList(),

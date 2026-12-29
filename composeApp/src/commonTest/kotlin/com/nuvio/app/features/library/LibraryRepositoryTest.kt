@@ -7,6 +7,7 @@ import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingLibraryTabKind
 import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,6 +108,35 @@ class LibraryRepositoryTest {
             ),
             membership.toList(),
         )
+    }
+
+    @Test
+    fun `streaming preview converts to a library item carrying its TMDB identity`() {
+        val item = MetaPreview(id = "tmdb:456", type = "movie", name = "Title")
+            .toLibraryItem(savedAtEpochMs = 1L)
+
+        assertEquals(456, item.tmdbId)
+        assertNull(item.imdbId)
+        assertEquals(456L, item.externalIds().tmdb)
+    }
+
+    @Test
+    fun `addon item renamed by TMDB and IMDb identities shares membership keys`() {
+        val stored = LibraryItem(
+            id = "tt1234567",
+            type = "movie",
+            name = "Title",
+            imdbId = "tt1234567",
+            tmdbId = 456,
+            savedAtEpochMs = 1L,
+        )
+        val streamingQueryKeys = membershipAliasKeys("tmdb:456", "movie")
+        val addonQueryKeys = membershipAliasKeys("tt1234567", "movie")
+
+        assertTrue(stored.membershipAliasKeys().intersect(streamingQueryKeys).isNotEmpty())
+        assertTrue(stored.membershipAliasKeys().intersect(addonQueryKeys).isNotEmpty())
+        assertEquals("tt1234567", stored.externalIds().imdb)
+        assertEquals(456L, stored.externalIds().tmdb)
     }
 
     @Test
@@ -288,6 +318,33 @@ class LibraryRepositoryTest {
 
         assertFalse(result.preservedLocalItems)
         assertEquals(listOf("remote-new"), result.snapshot.items.map { it.id })
+    }
+
+    @Test
+    fun `local state finds an item by its other external identity`() {
+        val stored = LibraryItem(
+            id = "tt1234567",
+            type = "movie",
+            name = "Title",
+            imdbId = "tt1234567",
+            tmdbId = 456,
+            savedAtEpochMs = 1L,
+        )
+        val state = LibraryLocalState()
+        val token = state.beginProfileLoad(profileId = 1).snapshot.token
+        state.completeProfileLoad(token = token, activeProfileId = 1, items = listOf(stored))
+
+        assertEquals(
+            stored,
+            state.findByExternalIds("tmdb:456", parseTrackingExternalIds("tmdb:456"), "movie"),
+        )
+        assertEquals(
+            stored,
+            state.findByExternalIds("tt1234567", parseTrackingExternalIds("tt1234567"), "movie"),
+        )
+        assertNull(
+            state.findByExternalIds("tmdb:999", parseTrackingExternalIds("tmdb:999"), "movie"),
+        )
     }
 
     private fun libraryItem(id: String, savedAtEpochMs: Long): LibraryItem =

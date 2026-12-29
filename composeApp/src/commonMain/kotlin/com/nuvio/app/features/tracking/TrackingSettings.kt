@@ -31,6 +31,9 @@ object TrackingSettingsRepository {
     fun setLibrarySourceMode(source: LibrarySourceMode) =
         TraktSettingsRepository.setLibrarySourceMode(source)
 
+    fun setMirrorWatchlistToAllSources(enabled: Boolean) =
+        TraktSettingsRepository.setMirrorWatchlistToAllSources(enabled)
+
     fun setWatchProgressSource(source: WatchProgressSource, profileId: Int) =
         TraktSettingsRepository.setWatchProgressSource(source, profileId)
 

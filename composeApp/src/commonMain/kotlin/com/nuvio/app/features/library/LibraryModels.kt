@@ -4,7 +4,9 @@ import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.tracking.TrackingAttributedItem
+import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingListStatus
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -44,6 +46,45 @@ data class LibraryItem(
 
     val effectiveStatus: TrackingListStatus
         get() = status ?: TrackingListStatus.PLAN_TO_WATCH
+}
+
+/** All external identities this item is known by: parsed from [LibraryItem.id] plus the explicit fields. */
+internal fun LibraryItem.externalIds(): TrackingExternalIds =
+    parseTrackingExternalIds(id).mergeMissing(
+        TrackingExternalIds(imdb = imdbId, tmdb = tmdbId?.toLong()),
+    )
+
+internal fun LibraryItem.membershipAliasKeys(): Set<String> =
+    membershipAliasKeys(id, type, externalIds())
+
+internal fun membershipAliasKeys(contentId: String, contentType: String): Set<String> =
+    membershipAliasKeys(contentId, contentType, parseTrackingExternalIds(contentId))
+
+internal fun membershipAliasKeys(
+    contentId: String,
+    contentType: String,
+    ids: TrackingExternalIds,
+): Set<String> {
+    val keys = linkedSetOf<String>()
+    val rawType = contentType.trim().lowercase()
+    val normalizedType = if (rawType == "movie") "movie" else "series"
+    fun add(alias: String) {
+        keys += "$rawType|$alias"
+        keys += "$normalizedType|$alias"
+    }
+    add(contentId.trim().lowercase())
+    listOfNotNull(
+        ids.imdb?.takeIf { it.isNotBlank() }?.let { "imdb:${it.lowercase()}" },
+        ids.tmdb?.let { "tmdb:$it" },
+        ids.tvdb?.takeIf { it.isNotBlank() }?.let { "tvdb:${it.lowercase()}" },
+        ids.trakt?.let { "trakt:$it" },
+        ids.simkl?.let { "simkl:$it" },
+        ids.mal?.let { "mal:$it" },
+        ids.anidb?.let { "anidb:$it" },
+        ids.anilist?.let { "anilist:$it" },
+        ids.kitsu?.let { "kitsu:$it" },
+    ).forEach(::add)
+    return keys
 }
 
 data class LibraryStatusChange(
@@ -92,6 +133,7 @@ fun MetaDetails.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
         genres = genres,
         posterShape = PosterShape.Poster,
         imdbId = id.takeIf { it.startsWith("tt") },
+        tmdbId = parseTrackingExternalIds(id).tmdb?.toInt(),
         savedAtEpochMs = savedAtEpochMs,
     )
 
@@ -109,6 +151,7 @@ fun MetaPreview.toLibraryItem(savedAtEpochMs: Long): LibraryItem =
         genres = genres,
         posterShape = posterShape,
         imdbId = id.takeIf { it.startsWith("tt") },
+        tmdbId = parseTrackingExternalIds(id).tmdb?.toInt(),
         savedAtEpochMs = savedAtEpochMs,
     )
 

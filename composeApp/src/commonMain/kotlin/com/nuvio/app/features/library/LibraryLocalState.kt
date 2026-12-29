@@ -1,6 +1,8 @@
 package com.nuvio.app.features.library
 
 import com.nuvio.app.features.library.sync.LibraryDeltaEvent
+import com.nuvio.app.features.tracking.TrackingExternalIds
+import com.nuvio.app.features.tracking.hasSharedIdentityWith
 import com.nuvio.app.features.library.sync.LibrarySyncKey
 import com.nuvio.app.features.library.sync.toLibrarySyncKey
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -376,6 +378,16 @@ internal class LibraryLocalState {
     fun findById(id: String): LibraryItem? = synchronized(lock) {
         itemsById.values.firstOrNull { it.id == id }
     }
+
+    /** Finds a stored item by any known external identity (IMDb, TMDB, …), not only its stored ID. */
+    fun findByExternalIds(contentId: String, externalIds: TrackingExternalIds, type: String?): LibraryItem? =
+        synchronized(lock) {
+            itemsById.values.firstOrNull { item ->
+                (type == null || item.type.equals(type, ignoreCase = true)) &&
+                    (item.id.equals(contentId, ignoreCase = true) ||
+                        item.externalIds().hasSharedIdentityWith(externalIds))
+            }
+        }
 
     fun installPushJob(
         snapshot: LibraryLocalSnapshot,

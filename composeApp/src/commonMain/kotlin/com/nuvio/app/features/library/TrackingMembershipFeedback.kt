@@ -8,6 +8,7 @@ import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.library_added_to_status
 import nuvio.composeapp.generated.resources.library_added_toast
+import nuvio.composeapp.generated.resources.library_mirror_partial_failure
 import nuvio.composeapp.generated.resources.library_removed_toast
 import nuvio.composeapp.generated.resources.tracking_list_status_rewritten
 import org.jetbrains.compose.resources.getString
@@ -46,6 +47,13 @@ internal suspend fun toggleLibraryWithFeedback(
 }
 
 private suspend fun showLibraryToggleFeedback(result: TrackingMembershipApplyResult, wasSaved: Boolean) {
+    if (result.failedProviderIds.isNotEmpty()) {
+        val names = result.failedProviderIds.joinToString(", ") { providerId ->
+            providerDisplayName(providerId)
+        }
+        NuvioToastController.show(getString(Res.string.library_mirror_partial_failure, names))
+        return
+    }
     if (result.rewrites.isNotEmpty()) {
         showTrackingMembershipRewriteFeedback(result)
         return
@@ -62,10 +70,7 @@ private suspend fun showLibraryToggleFeedback(result: TrackingMembershipApplyRes
 
 internal suspend fun showTrackingMembershipRewriteFeedback(result: TrackingMembershipApplyResult) {
     val rewrite = result.rewrites.firstOrNull() ?: return
-    val providerName = TrackingProviderRegistry.authProvider(rewrite.providerId)
-        ?.descriptor
-        ?.displayName
-        ?: rewrite.providerId.storageId.replaceFirstChar { char -> char.titlecase() }
+    val providerName = providerDisplayName(rewrite.providerId)
     val tabs = TrackingProviderRegistry.libraryProvider(rewrite.providerId)?.snapshot()?.tabs.orEmpty()
     val requestedTitle = tabs.statusTitle(rewrite.requestedListKey, providerName)
     val resolvedTitle = tabs.statusTitle(rewrite.resolvedListKey, providerName)
@@ -78,6 +83,12 @@ internal suspend fun showTrackingMembershipRewriteFeedback(result: TrackingMembe
         ),
     )
 }
+
+private fun providerDisplayName(providerId: TrackingProviderId): String =
+    TrackingProviderRegistry.authProvider(providerId)
+        ?.descriptor
+        ?.displayName
+        ?: providerId.storageId.replaceFirstChar { char -> char.titlecase() }
 
 private fun List<TrackingLibraryTab>.statusTitle(
     key: String,

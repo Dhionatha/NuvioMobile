@@ -681,6 +681,7 @@
     <string name="library_added_to_status">Adicionado a %1$s</string>
     <string name="library_added_toast">Adicionado à biblioteca</string>
     <string name="library_removed_toast">Removido da biblioteca</string>
+    <string name="library_mirror_partial_failure">Atualizado, mas falhou em %1$s</string>
     <string name="rewatch_prompt_confirm">Sim</string>
     <string name="rewatch_prompt_dismiss">Não</string>
     <string name="rewatch_prompt_title">Você já terminou este título.</string>
@@ -1571,6 +1572,8 @@
     <string name="tracking_library_source_simkl_selected">Minha lista do Simkl selecionada</string>
     <string name="tracking_watch_progress_simkl_selected">Fonte de progresso de reprodução definida para Simkl</string>
     <string name="tracking_watch_progress_dialog_subtitle">Escolha o serviço que o Nuvio lê para retomar e para Continuar assistindo. O scrobbling permanece ativo para todos os serviços conectados.</string>
+    <string name="settings_tracking_mirror_watchlist_title">Espelhar watchlist em todos os rastreadores</string>
+    <string name="settings_tracking_mirror_watchlist_description">Adiciona ou remove o marcador de watchlist / planejar assistir na biblioteca do Nuvio e em todos os rastreadores conectados. Outras listas e status são mantidos.</string>
     <string name="trakt_library_source_title">Fonte da biblioteca</string>
     <string name="trakt_library_source_subtitle">Escolha qual biblioteca usar para salvar e visualizar sua coleção</string>
     <string name="trakt_library_source_dialog_title">Fonte da biblioteca</string>

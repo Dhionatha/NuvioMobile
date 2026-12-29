@@ -3,7 +3,10 @@ package com.nuvio.app.features.simkl
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LibrarySection
+import com.nuvio.app.features.library.externalIds
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tracking.TrackingExternalIds
 import com.nuvio.app.features.tracking.TrackingLibraryProvider
 import com.nuvio.app.features.tracking.TrackingLibrarySnapshot
 import com.nuvio.app.features.tracking.TrackingLibraryTab
@@ -13,7 +16,10 @@ import com.nuvio.app.features.tracking.TrackingMembershipRemovalImpact
 import com.nuvio.app.features.tracking.TrackingMembershipResolution
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
+import com.nuvio.app.features.tracking.hasSharedIdentityWith
+import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.coroutines.CancellationException
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,12 +70,16 @@ object SimklLibraryRepository {
 
     fun isTracked(contentId: String, contentType: String? = null): Boolean {
         ensureLoaded()
-        return findItem(contentId, contentType) != null
+        return findItem(contentId, contentType, parseTrackingExternalIds(contentId)) != null
     }
 
-    fun statusMembership(contentId: String, contentType: String? = null): Map<String, Boolean> {
+    fun statusMembership(
+        contentId: String,
+        contentType: String? = null,
+        externalIds: TrackingExternalIds = parseTrackingExternalIds(contentId),
+    ): Map<String, Boolean> {
         ensureLoaded()
-        val listKeys = findItem(contentId, contentType)?.listKeys.orEmpty()
+        val listKeys = findItem(contentId, contentType, externalIds)?.listKeys.orEmpty()
         return simklLibraryStatusDefinitions.associate { definition ->
             definition.key to (definition.key in listKeys)
         }
@@ -91,18 +101,12 @@ object SimklLibraryRepository {
         require(desiredStatus == null || desiredStatus.supportedContentTypes.any { supported ->
             supported.equals(item.type, ignoreCase = true)
         }) { "${desiredStatus?.title} does not support ${item.type}" }
-        val currentStatus = findItem(item.id, item.type)?.listKeys.orEmpty()
+        val currentStatus = findItem(item.id, item.type, item.externalIds())?.listKeys.orEmpty()
             .firstNotNullOfOrNull(::simklLibraryStatusDefinition)
         if (desiredStatus == currentStatus) return null
 
         val snapshot = SimklSyncRepository.state.value.snapshot
-        val media = snapshot.mediaReference(
-            contentId = item.id,
-            contentType = item.type,
-            title = item.name,
-            releaseInfo = item.releaseInfo,
-            posterUrl = item.poster,
-        )
+        val media = enrichedSimklMediaReference(snapshot, item)
         val result = when {
             desiredStatus != null -> SimklMutationRepository.moveToList(
                 profileId = profileId,
@@ -112,7 +116,7 @@ object SimklLibraryRepository {
 
             currentStatus != null -> {
                 require(
-                    snapshot.membershipRemovalConfirmation(item.id) == null ||
+                    snapshot.membershipRemovalConfirmation(item.id, item.externalIds()) == null ||
                         destructiveRemovalConfirmed,
                 ) {
                     "Removing this item from Simkl would also clear watched history or a rating"
@@ -140,6 +144,47 @@ object SimklLibraryRepository {
         return resolution
     }
 
+    /**
+     * Builds the Simkl write reference for [item], completing its external IDs when needed.
+     * Items from the streaming catalogs carry only a TMDB ID, which Simkl does not resolve
+     * on its own; merging the known entry (when tracked) and resolving TMDB -> IMDb
+     * (cached in [TmdbService], best effort) gives the mutation an identity it can match.
+     */
+    private suspend fun enrichedSimklMediaReference(
+        snapshot: SimklSyncSnapshot,
+        item: LibraryItem,
+    ): com.nuvio.app.features.tracking.TrackingMediaReference {
+        val reference = snapshot.mediaReference(
+            contentId = item.id,
+            contentType = item.type,
+            title = item.name,
+            releaseInfo = item.releaseInfo,
+            posterUrl = item.poster,
+        )
+        val enriched = snapshot.enrichMediaReference(reference).let { enrichedReference ->
+            enrichedReference.copy(
+                ids = enrichedReference.ids.mergeMissing(
+                    TrackingExternalIds(imdb = item.imdbId, tmdb = item.tmdbId?.toLong()),
+                ),
+            )
+        }
+        val needsImdb = enriched.ids.imdb.isNullOrBlank() && enriched.ids.simkl == null
+        val tmdbId = enriched.ids.tmdb
+        if (!needsImdb || tmdbId == null) return enriched
+        val resolvedImdbId = try {
+            TmdbService.tmdbToImdb(tmdbId.toInt(), item.type)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            null
+        }
+        return if (resolvedImdbId.isNullOrBlank()) {
+            enriched
+        } else {
+            enriched.copy(ids = enriched.ids.copy(imdb = resolvedImdbId))
+        }
+    }
+
     fun membershipRemovalConfirmation(
         item: LibraryItem,
         desiredMembership: Map<String, Boolean>,
@@ -147,11 +192,12 @@ object SimklLibraryRepository {
         ensureLoaded()
         val removesStatus = simklLibraryStatusDefinitions.none { definition ->
             desiredMembership[definition.key] == true
-        } && findItem(item.id, item.type)?.listKeys.orEmpty().any { key ->
+        } && findItem(item.id, item.type, item.externalIds())?.listKeys.orEmpty().any { key ->
             simklLibraryStatusDefinition(key) != null
         }
         if (!removesStatus) return null
-        return SimklSyncRepository.state.value.snapshot.membershipRemovalConfirmation(item.id)
+        return SimklSyncRepository.state.value.snapshot
+            .membershipRemovalConfirmation(item.id, item.externalIds())
     }
 
     private fun publish(syncState: SimklSyncUiState) {
@@ -169,11 +215,19 @@ object SimklLibraryRepository {
         }
     }
 
-    private fun findItem(contentId: String, contentType: String?): LibraryItem? =
-        uiState.value.items.firstOrNull { item ->
-            item.id.equals(contentId, ignoreCase = true) &&
-                (contentType == null || item.type.equals(contentType, ignoreCase = true))
+    private fun findItem(
+        contentId: String,
+        contentType: String?,
+        externalIds: TrackingExternalIds,
+    ): LibraryItem? {
+        fun typeMatches(item: LibraryItem): Boolean =
+            contentType == null || item.type.equals(contentType, ignoreCase = true)
+        return uiState.value.items.firstOrNull { item ->
+            item.id.equals(contentId, ignoreCase = true) && typeMatches(item)
+        } ?: uiState.value.items.firstOrNull { item ->
+            typeMatches(item) && item.externalIds().hasSharedIdentityWith(externalIds)
         }
+    }
 }
 
 object SimklTrackingLibraryProvider : TrackingLibraryProvider {
@@ -226,7 +280,7 @@ object SimklTrackingLibraryProvider : TrackingLibraryProvider {
         }
 
     override suspend fun membership(item: LibraryItem): Map<String, Boolean> =
-        SimklLibraryRepository.statusMembership(item.id, item.type)
+        SimklLibraryRepository.statusMembership(item.id, item.type, item.externalIds())
 
     override fun toggledDefaultMembership(
         currentMembership: Map<String, Boolean>,
@@ -260,8 +314,12 @@ object SimklTrackingLibraryProvider : TrackingLibraryProvider {
 
 internal fun SimklSyncSnapshot.membershipRemovalConfirmation(
     contentId: String,
+    externalIds: TrackingExternalIds = parseTrackingExternalIds(contentId),
 ): TrackingMembershipRemovalConfirmation? =
-    entries.firstOrNull { entry -> entry.media?.canonicalContentId().equals(contentId, ignoreCase = true) }
+    entries.firstOrNull { entry ->
+        entry.media?.canonicalContentId().equals(contentId, ignoreCase = true) ||
+            entry.media?.toTrackingExternalIds()?.hasSharedIdentityWith(externalIds) == true
+    }
         ?.takeUnless { entry ->
             entry.status == SimklListStatus.PLAN_TO_WATCH &&
                 entry.lastWatchedAt == null &&

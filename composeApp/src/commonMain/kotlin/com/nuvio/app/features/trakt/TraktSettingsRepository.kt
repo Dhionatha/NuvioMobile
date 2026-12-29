@@ -62,6 +62,7 @@ data class TraktSettingsUiState(
     val watchProgressSource: WatchProgressSource = DEFAULT_WATCH_PROGRESS_SOURCE,
     val continueWatchingDaysCap: Int = TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP,
     val librarySourceMode: LibrarySourceMode = DEFAULT_LIBRARY_SOURCE_MODE,
+    val mirrorWatchlistToAllSources: Boolean = false,
     val moreLikeThisSource: MoreLikeThisSourcePreference = DEFAULT_MORE_LIKE_THIS_SOURCE,
     val simklAnimeIdPreference: SimklAnimeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
     val simklRewatchMode: SimklRewatchMode = SimklRewatchMode.Default,
@@ -77,6 +78,7 @@ private data class StoredTraktSettings(
     val watchProgressSource: String? = null,
     val continueWatchingDaysCap: Int = TRAKT_DEFAULT_CONTINUE_WATCHING_DAYS_CAP,
     val librarySourceMode: String? = null,
+    val mirrorWatchlistToAllSources: Boolean? = null,
     val moreLikeThisSource: String? = null,
     val simklAnimeIdPreference: String? = null,
     val simklRewatchMode: String? = null,
@@ -141,6 +143,13 @@ object TraktSettingsRepository {
         ensureLoaded()
         if (_uiState.value.librarySourceMode == mode) return
         _uiState.value = _uiState.value.copy(librarySourceMode = mode)
+        persist()
+    }
+
+    fun setMirrorWatchlistToAllSources(enabled: Boolean) {
+        ensureLoaded()
+        if (_uiState.value.mirrorWatchlistToAllSources == enabled) return
+        _uiState.value = _uiState.value.copy(mirrorWatchlistToAllSources = enabled)
         persist()
     }
 
@@ -210,6 +219,7 @@ object TraktSettingsRepository {
                 watchProgressSource = WatchProgressSource.fromStorage(stored.watchProgressSource),
                 continueWatchingDaysCap = normalizeTraktContinueWatchingDaysCap(stored.continueWatchingDaysCap),
                 librarySourceMode = librarySourceModeFromStorage(stored.librarySourceMode),
+                mirrorWatchlistToAllSources = stored.mirrorWatchlistToAllSources == true,
                 moreLikeThisSource = MoreLikeThisSourcePreference.fromStorage(stored.moreLikeThisSource),
                 simklAnimeIdPreference = SimklAnimeIdPreference.fromStorage(stored.simklAnimeIdPreference),
                 simklRewatchMode = SimklRewatchMode.fromStorage(stored.simklRewatchMode),
@@ -233,6 +243,7 @@ object TraktSettingsRepository {
                     watchProgressSource = state.watchProgressSource.name,
                     continueWatchingDaysCap = state.continueWatchingDaysCap,
                     librarySourceMode = state.librarySourceMode.name,
+                    mirrorWatchlistToAllSources = state.mirrorWatchlistToAllSources,
                     moreLikeThisSource = state.moreLikeThisSource.name,
                     simklAnimeIdPreference = state.simklAnimeIdPreference.name,
                     simklRewatchMode = state.simklRewatchMode.name,

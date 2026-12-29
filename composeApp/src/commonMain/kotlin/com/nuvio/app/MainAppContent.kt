@@ -199,6 +199,7 @@ import com.nuvio.app.features.tracking.RewatchPromptHost
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingMembershipApplyResult
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.tracking.toggleTrackingLibraryMembership
 import com.nuvio.app.features.updater.AppUpdaterHost
@@ -395,6 +396,10 @@ internal fun MainAppContent(
             LibraryRepository.ensureLoaded()
             LibraryRepository.uiState
         }.collectMappedAsState { it.sourceMode }
+        val mirrorWatchlistToAllSources by remember {
+            TrackingSettingsRepository.ensureLoaded()
+            TrackingSettingsRepository.uiState
+        }.collectMappedAsState { it.mirrorWatchlistToAllSources }
         val libraryUiStateForBadge by LibraryRepository.uiState.collectAsStateWithLifecycle()
         val showLibraryBadge by remember {
             PosterCardStyleRepository.ensureLoaded()
@@ -2064,7 +2069,55 @@ internal fun MainAppContent(
                                     if (posterActionTarget.libraryItem != null) {
                                         val animationKey = posterActionTarget.libraryListKey
                                             ?.let { listKey -> librarySectionItemKey(listKey, libraryItem) }
-                                        if (isRemoteLibrarySource) {
+                                        if (removesFromLibrary && mirrorWatchlistToAllSources) {
+                                            coroutineScope.launch {
+                                                val removeMirrored: suspend (Set<TrackingProviderId>) ->
+                                                    TrackingMembershipApplyResult = { confirmedProviders ->
+                                                    val request = animationKey?.let(libraryDisintegrationRequests::arm)
+                                                    try {
+                                                        LibraryRepository.removeSavedMirrored(
+                                                            item = libraryItem,
+                                                            confirmedRemovalProviders = confirmedProviders,
+                                                        ).also { result ->
+                                                            if (result.requiresRemovalConfirmation && request != null) {
+                                                                libraryDisintegrationRequests.cancel(request)
+                                                            }
+                                                        }
+                                                    } catch (error: Throwable) {
+                                                        request?.let(libraryDisintegrationRequests::cancel)
+                                                        throw error
+                                                    }
+                                                }
+                                                executeTrackingMembershipOperation(
+                                                    operation = { removeMirrored(emptySet()) },
+                                                    onSuccess = { result ->
+                                                        if (result.requiresRemovalConfirmation) {
+                                                            pendingTrackingRemoval = PendingTrackingMembershipRemoval(
+                                                                itemTitle = libraryItem.name,
+                                                                confirmations = result.requiredRemovalConfirmations,
+                                                                retry = removeMirrored,
+                                                                onApplied = {},
+                                                                onFailure = { error ->
+                                                                    NuvioToastController.show(
+                                                                        error.message ?: trackingListsUpdateFailedMessage,
+                                                                    )
+                                                                },
+                                                            )
+                                                        } else if (result.failedProviderIds.isNotEmpty()) {
+                                                            val names = result.failedProviderIds.joinToString(", ") { it.displayName }
+                                                            NuvioToastController.show(
+                                                                getString(Res.string.library_mirror_partial_failure, names),
+                                                            )
+                                                        }
+                                                    },
+                                                    onFailure = { error ->
+                                                        NuvioToastController.show(
+                                                            error.message ?: trackingListsUpdateFailedMessage,
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        } else if (isRemoteLibrarySource) {
                                             coroutineScope.launch {
                                                 val listKey = posterActionTarget.libraryListKey
                                                 val removeMembership: suspend (Set<TrackingProviderId>) ->

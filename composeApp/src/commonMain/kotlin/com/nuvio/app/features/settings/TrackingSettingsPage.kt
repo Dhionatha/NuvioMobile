@@ -60,6 +60,8 @@ import nuvio.composeapp.generated.resources.settings_mdblist_progress_descriptio
 import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.settings_tracking_connect_first
 import nuvio.composeapp.generated.resources.settings_tracking_data_sources
+import nuvio.composeapp.generated.resources.settings_tracking_mirror_watchlist_description
+import nuvio.composeapp.generated.resources.settings_tracking_mirror_watchlist_title
 import nuvio.composeapp.generated.resources.settings_tracking_nuvio_library_description
 import nuvio.composeapp.generated.resources.settings_tracking_nuvio_progress_description
 import nuvio.composeapp.generated.resources.settings_tracking_progress_refresh_failed
@@ -286,6 +288,15 @@ private fun TrackingDataSources(
             supportingMessage = libraryFallback,
             isTablet = isTablet,
             onClick = { activePickerName = TrackingDataPicker.LIBRARY.name },
+        )
+        SettingsGroupDivider(isTablet = isTablet)
+        SettingsSwitchRow(
+            title = stringResource(Res.string.settings_tracking_mirror_watchlist_title),
+            description = stringResource(Res.string.settings_tracking_mirror_watchlist_description),
+            checked = settingsUiState.mirrorWatchlistToAllSources,
+            enabled = connectedProviders.isNotEmpty(),
+            isTablet = isTablet,
+            onCheckedChange = TrackingSettingsRepository::setMirrorWatchlistToAllSources,
         )
         SettingsGroupDivider(isTablet = isTablet)
         TrackingPreferenceActionRow(
