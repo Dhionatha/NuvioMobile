@@ -18,7 +18,7 @@ internal suspend fun toggleLibraryWithFeedback(
     failureMessage: String,
     onRemovalConfirmation: (PendingTrackingMembershipRemoval) -> Unit,
 ) {
-    val wasSaved = LibraryRepository.isSaved(item.id, item.type)
+    val wasSaved = LibraryRepository.isSavedForDisplay(item.id, item.type)
     val toggle: suspend (Set<TrackingProviderId>) -> TrackingMembershipApplyResult = { confirmedProviders ->
         LibraryRepository.toggleSaved(item = item, confirmedRemovalProviders = confirmedProviders)
     }

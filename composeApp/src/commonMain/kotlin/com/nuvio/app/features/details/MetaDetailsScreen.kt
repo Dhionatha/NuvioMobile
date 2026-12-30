@@ -275,6 +275,7 @@ fun MetaDetailsScreen(
         LibraryRepository.ensureLoaded()
         LibraryRepository.uiState
     }.collectAsStateWithLifecycle()
+    val savedStateRevision by LibraryRepository.savedStateRevision.collectAsStateWithLifecycle()
     val watchedUiState by remember {
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
@@ -847,10 +848,12 @@ fun MetaDetailsScreen(
                     libraryUiState.items,
                     libraryUiState.sections,
                     libraryUiState.sourceMode,
+                    savedStateRevision,
+                    trackingSettingsUiState.mirrorWatchlistToAllSources,
                     meta.id,
                     meta.type,
                 ) {
-                    LibraryRepository.isSaved(meta.id, meta.type)
+                    LibraryRepository.isSavedForDisplay(meta.id, meta.type)
                 }
                 val isWatched = remember(watchedUiState.watchedKeys, fullyWatchedSeriesKeys, metaPreview) {
                     WatchingState.isPosterWatched(

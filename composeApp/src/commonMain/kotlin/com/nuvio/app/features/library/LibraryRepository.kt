@@ -27,7 +27,6 @@ import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.supportsContentType
 import com.nuvio.app.features.tracking.effectiveLibrarySourceMode as resolveEffectiveLibrarySourceMode
-import com.nuvio.app.features.tracking.mirroredToggleAdding
 import com.nuvio.app.features.tracking.mirroredWatchlistMembership
 import com.nuvio.app.features.tracking.parseTrackingExternalIds
 import com.nuvio.app.features.tracking.providerId
@@ -74,6 +73,20 @@ object LibraryRepository {
     private val persistenceLock = SynchronizedObject()
     private val lastPersistedRevisionByProfile = mutableMapOf<Int, Long>()
     private var lastBackfilledToken: LibraryProfileToken? = null
+
+    /**
+     * Bumped only when a mutation may have changed saved membership (local writes,
+     * mirrored/provider applies, backfill). Saved-state UI (details button, poster
+     * badges) keys its recomputation on this instead of the whole uiState: publish()
+     * emissions from unrelated sync activity stay suppressed by StateFlow equality,
+     * which keeps recompositions — and the expensive lookup rebuilds — off the hot path.
+     */
+    private val _savedStateRevision = MutableStateFlow(0L)
+    val savedStateRevision: StateFlow<Long> = _savedStateRevision.asStateFlow()
+
+    private fun bumpSavedStateRevision() {
+        _savedStateRevision.value += 1L
+    }
     internal var syncAdapter: LibrarySyncAdapter = SupabaseLibrarySyncAdapter
 
     init {
@@ -221,6 +234,7 @@ object LibraryRepository {
             if (!isActiveOperation(token)) return@launch
             persist(snapshot)
             publish()
+            bumpSavedStateRevision()
         }
     }
 
@@ -282,6 +296,7 @@ object LibraryRepository {
                     ) ?: return@withLock
                     persist(applyResult.snapshot)
                     publish()
+                    bumpSavedStateRevision()
                     if (applyResult.preservedLocalItems) {
                         log.i {
                             "Merged pending local library changes during snapshot bootstrap " +
@@ -325,6 +340,7 @@ object LibraryRepository {
                     localState.applyDeltaEvents(token, events)?.also { snapshot ->
                         persist(snapshot)
                         publish()
+                        bumpSavedStateRevision()
                     }?.deltaCursorEventId
                 }
             },
@@ -346,20 +362,6 @@ object LibraryRepository {
         confirmedRemovalProviders: Set<TrackingProviderId> = emptySet(),
     ): TrackingMembershipApplyResult = withAddonLibraryEvent(item.id, item.type) {
         toggleSavedInternal(item, confirmedRemovalProviders)
-    }
-
-    /**
-     * Explicit removal used by the Library screen remove action when mirroring is on:
-     * always removes the watchlist / plan-to-watch marker everywhere instead of
-     * toggling based on the active source (which could re-add it).
-     */
-    suspend fun removeSavedMirrored(
-        item: LibraryItem,
-        confirmedRemovalProviders: Set<TrackingProviderId> = emptySet(),
-    ): TrackingMembershipApplyResult = withAddonLibraryEvent(item.id, item.type) {
-        ensureLoaded()
-        if (item.isServerItem) throw IllegalStateException(getString(Res.string.library_server_title_unsupported))
-        toggleSavedMirrored(item, confirmedRemovalProviders, forcedAdding = false)
     }
 
     private suspend fun toggleSavedInternal(
@@ -405,7 +407,7 @@ object LibraryRepository {
         confirmedRemovalProviders: Set<TrackingProviderId>,
         forcedAdding: Boolean? = null,
     ): TrackingMembershipApplyResult {
-        val adding = forcedAdding ?: mirroredAdding(item, activeLibraryProvider())
+        val adding = forcedAdding ?: !isSavedInAllMirroredSources(item.id, item.type)
         val desiredMembership = linkedMapOf<String, Boolean>()
         TrackingProviderRegistry.connectedLibraryProviders().forEach { provider ->
             mirroredWatchlistMembership(
@@ -434,18 +436,6 @@ object LibraryRepository {
             targetProviderIds = null,
             updateLocal = true,
             throwOnProviderFailure = false,
-        )
-    }
-
-    private suspend fun mirroredAdding(item: LibraryItem, activeProvider: TrackingLibraryProvider?): Boolean {
-        if (activeProvider == null) {
-            return localState.find(item.id, item.type)?.effectiveStatus == null
-        }
-        return mirroredToggleAdding(
-            providerId = activeProvider.providerId,
-            tabs = activeProvider.snapshot().tabs,
-            membership = activeProvider.membership(item),
-            contains = activeProvider.contains(item.id, item.type),
         )
     }
 
@@ -515,6 +505,7 @@ object LibraryRepository {
         }
         persist(result.snapshot)
         publish()
+        bumpSavedStateRevision()
         pushToServer(result.snapshot)
         return TrackingMembershipApplyResult(addedStatus = initialStatus.takeIf { result.isSaved })
     }
@@ -535,6 +526,7 @@ object LibraryRepository {
         }
         persist(snapshot)
         publish()
+        bumpSavedStateRevision()
         pushToServer(snapshot)
     }
 
@@ -552,6 +544,7 @@ object LibraryRepository {
             }
             persist(result.snapshot)
             publish()
+            bumpSavedStateRevision()
             pushToServer(result.snapshot)
         }
     }
@@ -565,6 +558,7 @@ object LibraryRepository {
             }
             persist(result.snapshot)
             publish()
+            bumpSavedStateRevision()
             pushToServer(result.snapshot)
         }
     }
@@ -599,12 +593,45 @@ object LibraryRepository {
             .map { provider -> provider.membershipLookup() }
         if (providerLookups.isEmpty()) return localLookup
         return LibraryMembershipLookup { itemId, itemType ->
-            localLookup.contains(itemId, itemType) &&
-                providerLookups.all { lookup ->
-                    candidateIdsForLookup(itemId, itemType).any { candidate -> lookup.contains(candidate, itemType) }
-                }
+            allMirroredSourcesContain(itemId, itemType, localLookup, providerLookups)
         }
     }
+
+    /**
+     * Whether every destination the mirror maintains — the local library plus every
+     * connected tracker — holds this item. This is the saved state the UI shows while
+     * mirroring is on, and the direction of the mirrored toggle follows it: pressing
+     * the button adds the item where it is missing instead of removing it from the
+     * active source.
+     */
+    fun isSavedInAllMirroredSources(contentId: String, contentType: String): Boolean {
+        ensureLoaded()
+        val providerLookups = TrackingProviderRegistry.connectedLibraryProviders()
+            .map { provider -> provider.membershipLookup() }
+        return allMirroredSourcesContain(contentId, contentType, localMembershipLookup(), providerLookups)
+    }
+
+    /** Saved state for buttons and badges: mirroring decides between all-sources and the active source. */
+    fun isSavedForDisplay(contentId: String, contentType: String): Boolean {
+        TrackingSettingsRepository.ensureLoaded()
+        return if (TrackingSettingsRepository.uiState.value.mirrorWatchlistToAllSources) {
+            isSavedInAllMirroredSources(contentId, contentType)
+        } else {
+            isSaved(contentId, contentType)
+        }
+    }
+
+    private fun allMirroredSourcesContain(
+        contentId: String,
+        contentType: String,
+        localLookup: LibraryMembershipLookup,
+        providerLookups: List<LibraryMembershipLookup>,
+    ): Boolean = localLookup.contains(contentId, contentType) &&
+        providerLookups.all { lookup ->
+            candidateIdsForLookup(contentId, contentType).any { candidate ->
+                lookup.contains(candidate, contentType)
+            }
+        }
 
     private fun localMembershipLookup(): LibraryMembershipLookup {
         val keys = localState.keys()
@@ -766,6 +793,7 @@ object LibraryRepository {
                 log.e(error) { "Failed to update ${provider.providerId.storageId} library membership" }
             }
         }
+        bumpSavedStateRevision()
         publish()
         if (throwOnProviderFailure) firstFailure?.let { throw it }
         return TrackingMembershipApplyResult(

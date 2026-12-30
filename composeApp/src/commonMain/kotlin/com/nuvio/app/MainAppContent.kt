@@ -401,11 +401,12 @@ internal fun MainAppContent(
             TrackingSettingsRepository.uiState
         }.collectMappedAsState { it.mirrorWatchlistToAllSources }
         val libraryUiStateForBadge by LibraryRepository.uiState.collectAsStateWithLifecycle()
+        val savedStateRevision by LibraryRepository.savedStateRevision.collectAsStateWithLifecycle()
         val showLibraryBadge by remember {
             PosterCardStyleRepository.ensureLoaded()
             PosterCardStyleRepository.uiState
         }.collectMappedAsState { it.showLibraryBadge }
-        val libraryMembershipLookup = remember(libraryUiStateForBadge, showLibraryBadge) {
+        val libraryMembershipLookup = remember(libraryUiStateForBadge, savedStateRevision, showLibraryBadge) {
             if (showLibraryBadge) LibraryRepository.membershipLookup() else LibraryMembershipLookup.NONE
         }
         val authState by AuthRepository.state.collectAsStateWithLifecycle()
@@ -2029,7 +2030,7 @@ internal fun MainAppContent(
             selectedPosterActionTarget?.let { posterActionTarget ->
                 key(posterActionTarget) {
                     val preview = posterActionTarget.preview
-                    val isSaved = LibraryRepository.isSaved(preview.id, preview.type)
+                    val isSaved = LibraryRepository.isSavedForDisplay(preview.id, preview.type)
                     val isWatched = WatchingState.isPosterWatched(
                         watchedKeys = watchedUiState.watchedKeys,
                         item = preview,
@@ -2069,13 +2070,17 @@ internal fun MainAppContent(
                                     if (posterActionTarget.libraryItem != null) {
                                         val animationKey = posterActionTarget.libraryListKey
                                             ?.let { listKey -> librarySectionItemKey(listKey, libraryItem) }
-                                        if (removesFromLibrary && mirrorWatchlistToAllSources) {
+                                        if (mirrorWatchlistToAllSources) {
                                             coroutineScope.launch {
-                                                val removeMirrored: suspend (Set<TrackingProviderId>) ->
+                                                val toggleMirrored: suspend (Set<TrackingProviderId>) ->
                                                     TrackingMembershipApplyResult = { confirmedProviders ->
-                                                    val request = animationKey?.let(libraryDisintegrationRequests::arm)
+                                                    val request = if (removesFromLibrary) {
+                                                        animationKey?.let(libraryDisintegrationRequests::arm)
+                                                    } else {
+                                                        null
+                                                    }
                                                     try {
-                                                        LibraryRepository.removeSavedMirrored(
+                                                        LibraryRepository.toggleSaved(
                                                             item = libraryItem,
                                                             confirmedRemovalProviders = confirmedProviders,
                                                         ).also { result ->
@@ -2089,13 +2094,13 @@ internal fun MainAppContent(
                                                     }
                                                 }
                                                 executeTrackingMembershipOperation(
-                                                    operation = { removeMirrored(emptySet()) },
+                                                    operation = { toggleMirrored(emptySet()) },
                                                     onSuccess = { result ->
                                                         if (result.requiresRemovalConfirmation) {
                                                             pendingTrackingRemoval = PendingTrackingMembershipRemoval(
                                                                 itemTitle = libraryItem.name,
                                                                 confirmations = result.requiredRemovalConfirmations,
-                                                                retry = removeMirrored,
+                                                                retry = toggleMirrored,
                                                                 onApplied = {},
                                                                 onFailure = { error ->
                                                                     NuvioToastController.show(
@@ -2107,6 +2112,10 @@ internal fun MainAppContent(
                                                             val names = result.failedProviderIds.joinToString(", ") { it.displayName }
                                                             NuvioToastController.show(
                                                                 getString(Res.string.library_mirror_partial_failure, names),
+                                                            )
+                                                        } else if (!removesFromLibrary) {
+                                                            NuvioToastController.show(
+                                                                getString(Res.string.library_added_toast),
                                                             )
                                                         }
                                                     },

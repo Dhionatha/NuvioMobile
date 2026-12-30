@@ -60,30 +60,6 @@ fun toggleTrackingLibraryMembership(
 }
 
 /**
- * Whether a mirrored toggle should add or remove, derived from the effective source's
- * own watchlist marker. Simkl has no separate watchlist list, so any selected status
- * counts as saved; other providers key off their WATCHLIST tab specifically.
- */
-internal fun mirroredToggleAdding(
-    providerId: TrackingProviderId,
-    tabs: List<TrackingLibraryTab>,
-    membership: Map<String, Boolean>,
-    contains: Boolean,
-): Boolean {
-    if (providerId == TrackingProviderId.SIMKL) {
-        return membership.values.none { selected -> selected }
-    }
-    val watchlistKey = tabs.firstOrNull { tab ->
-        tab.kind == TrackingLibraryTabKind.WATCHLIST && tab.providerId == providerId
-    }?.key
-    return if (watchlistKey != null) {
-        membership[watchlistKey] != true
-    } else {
-        !contains
-    }
-}
-
-/**
  * Desired membership that flips only the watchlist / plan-to-watch marker of a provider,
  * preserving every other list membership. Returns null when the provider must be left
  * untouched: already in the desired watchlist state, or — for Simkl, whose status is

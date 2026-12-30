@@ -125,45 +125,6 @@ class TrackingReadsTest {
         )
     }
 
-    @Test
-    fun `mirrored toggle direction follows the effective source watchlist marker`() {
-        val traktTabs = listOf(
-            tab("trakt:watchlist", TrackingProviderId.TRAKT, kind = TrackingLibraryTabKind.WATCHLIST),
-        )
-        assertTrue(
-            mirroredToggleAdding(
-                TrackingProviderId.TRAKT,
-                traktTabs,
-                mapOf("trakt:watchlist" to false),
-                contains = true,
-            ),
-        )
-        assertFalse(
-            mirroredToggleAdding(
-                TrackingProviderId.TRAKT,
-                traktTabs,
-                mapOf("trakt:watchlist" to true),
-                contains = true,
-            ),
-        )
-        assertFalse(
-            mirroredToggleAdding(
-                TrackingProviderId.SIMKL,
-                emptyList(),
-                mapOf("simkl:completed" to true),
-                contains = true,
-            ),
-        )
-        assertTrue(
-            mirroredToggleAdding(
-                TrackingProviderId.SIMKL,
-                emptyList(),
-                mapOf("simkl:completed" to false),
-                contains = false,
-            ),
-        )
-    }
-
     private fun tab(
         key: String,
         providerId: TrackingProviderId? = TrackingProviderId.SIMKL,
