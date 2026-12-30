@@ -376,11 +376,24 @@ class MdbListLibraryServiceTest {
             val queries = h.http.engine.requests.map { it.query }
             assertEquals(if (cursor) "page-two" else "1", queries[1][if (cursor) "cursor" else "offset"])
             assertTrue(queries.all { it["limit"] == "1000" && it["append_to_response"] == "poster,description,genres" })
-            // Items are read in the TMDB display language; with no language stored that is English.
+            // Items are read in the selected app language; with nothing stored the device
+            // language applies, which is English in this environment.
             assertTrue(queries.all { it["lang"] == "en" })
             // No sort, so MDBList applies the sort order saved for the list.
             assertTrue(queries.none { "sort" in it || "order" in it })
         }
+    }
+
+    @Test
+    fun `list language follows the selected app language and collapses regional English`() {
+        assertEquals("pt-BR", resolveMdbListLibraryLanguage("pt-BR", listOf("en-US")))
+        assertEquals("fr", resolveMdbListLibraryLanguage("fr", listOf("de-DE")))
+        assertEquals("pt-BR", resolveMdbListLibraryLanguage("device", listOf("pt-BR", "pt")))
+        assertEquals("pt-PT", resolveMdbListLibraryLanguage("DEVICE", listOf("pt-PT")))
+        assertEquals("en", resolveMdbListLibraryLanguage("device", listOf("en-US")))
+        assertEquals("en", resolveMdbListLibraryLanguage("en", listOf("pt-BR")))
+        assertEquals("en", resolveMdbListLibraryLanguage(null, emptyList()))
+        assertEquals("en", resolveMdbListLibraryLanguage("device", emptyList()))
     }
 
     @Test
