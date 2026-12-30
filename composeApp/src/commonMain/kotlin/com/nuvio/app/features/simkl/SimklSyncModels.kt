@@ -205,6 +205,14 @@ data class SimklSyncSnapshot(
      * reads without `date_from` instead of taking a delta that would never mention the old sessions.
      */
     val rewatchSessionsComplete: Boolean = false,
+    /**
+     * Whether the stored titles were read without forcing English (`language=en`).
+     * Zero on snapshots written while English was forced — or before this field existed —
+     * which makes the next sync run one full bootstrap so every stored title is re-read
+     * in the account's profile language. A failed bootstrap keeps the old snapshot, so
+     * the retry happens on the following sync instead of losing the library.
+     */
+    val profileTitlesBootstrapVersion: Int = 0,
     val lastSyncedAtEpochMs: Long? = null,
     val lastCheckedAtEpochMs: Long? = null,
 )

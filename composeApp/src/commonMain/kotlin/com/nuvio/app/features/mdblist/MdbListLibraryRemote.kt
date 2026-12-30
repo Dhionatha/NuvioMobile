@@ -1,6 +1,8 @@
 package com.nuvio.app.features.mdblist
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.tmdb.TmdbSettingsStorage
+import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
 import kotlinx.coroutines.CancellationException
 
 internal class MdbListLibraryRemote(private val api: MdbListApiClient, private val scope: MdbListAuthScope) {
@@ -14,11 +16,15 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
         now: Long,
         reloadItems: Boolean = false
     ): MdbListLibrarySnapshot {
+        val language = mdbListLibraryLanguage()
         val userLists = api.get("/lists/user", mapOf("unified" to "false", "sort" to "ranked"), scope).body
         val lists = decodeMdbListLibraryLists(userLists, accountId)
         val dynamicLists = decodeMdbListDynamicLists(userLists, accountId)
-        val items = linkedMapOf(MDBLIST_WATCHLIST_KEY to items(MDBLIST_WATCHLIST_KEY))
-        val reuseItems = !reloadItems && previous?.itemsOrder == MDBLIST_ITEMS_ORDER
+        val items = linkedMapOf(MDBLIST_WATCHLIST_KEY to items(MDBLIST_WATCHLIST_KEY, language = language))
+        // Items are downloaded in the TMDB display language (`lang`), so a language change
+        // must re-download them just like an item-order change does.
+        val reuseItems = !reloadItems && previous?.itemsOrder == MDBLIST_ITEMS_ORDER &&
+            previous.itemsLanguage == language
         val previousUpdatedAt = previous?.lists.orEmpty().associate { it.key to it.updatedAt } +
             previous?.dynamicLists.orEmpty().associate { it.key to it.updatedAt }
         val addedOrders = previous?.addedOrders.orEmpty().toMutableMap().apply { remove(MDBLIST_WATCHLIST_KEY) }
@@ -29,15 +35,15 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
                 addedOrders.remove(key)
                 continue
             }
-            items[key] = cachedOrFetched(previous, key, updatedAt, previousUpdatedAt[key], reuseItems, addedOrders)
+            items[key] = cachedOrFetched(previous, key, updatedAt, previousUpdatedAt[key], reuseItems, addedOrders, language)
         }
         val externalLists = synchronizeOptional("External", previous, previous?.externalLists.orEmpty(), hidden, reuseItems,
-            items, addedOrders) { decodeMdbListExternalLists(api.get("/external/lists/user", emptyMap(), scope).body) }
+            items, addedOrders, language) { decodeMdbListExternalLists(api.get("/external/lists/user", emptyMap(), scope).body) }
         val likedLists = synchronizeOptional("Liked", previous, previous?.likedLists.orEmpty(), hidden, reuseItems,
-            items, addedOrders) { likedLists(accountId) }
+            items, addedOrders, language) { likedLists(accountId) }
         val snapshot = MdbListLibrarySnapshot(lists, items, now, addedOrders = addedOrders.filterKeys { it in items },
-            externalLists = externalLists, itemsOrder = MDBLIST_ITEMS_ORDER, dynamicLists = dynamicLists,
-            likedLists = likedLists)
+            externalLists = externalLists, itemsOrder = MDBLIST_ITEMS_ORDER, itemsLanguage = language,
+            dynamicLists = dynamicLists, likedLists = likedLists)
         // Drop hidden keys of lists that were deleted in MDBList.
         return snapshot.copy(hiddenListKeys = hidden intersect snapshot.tabs().mapTo(mutableSetOf()) { it.key })
     }
@@ -52,6 +58,7 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
         reuseItems: Boolean,
         items: MutableMap<String, List<MdbListLibraryItem>>,
         addedOrders: MutableMap<String, Map<String, List<MdbListLibraryOrderItem>>>,
+        language: String,
         fetchLists: suspend () -> List<T>
     ): List<T> {
         val fetched = linkedMapOf<String, List<MdbListLibraryItem>>()
@@ -64,7 +71,7 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
                     continue
                 }
                 fetched[list.key] = cachedOrFetched(previous, list.key, list.updatedAt, previousUpdatedAt[list.key],
-                    reuseItems, addedOrders)
+                    reuseItems, addedOrders, language)
             }
             lists
         } catch (error: CancellationException) {
@@ -99,18 +106,25 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
         updatedAt: String?,
         previousUpdatedAt: String?,
         reuseItems: Boolean,
-        addedOrders: MutableMap<String, Map<String, List<MdbListLibraryOrderItem>>>
+        addedOrders: MutableMap<String, Map<String, List<MdbListLibraryOrderItem>>>,
+        language: String
     ): List<MdbListLibraryItem> {
         val cached = previous?.itemsByList?.get(key)
         val unchanged = previous?.invalidated != true && updatedAt != null && previousUpdatedAt == updatedAt
         if (!unchanged || cached == null) addedOrders.remove(key)
-        return if (unchanged && reuseItems && cached != null) cached else items(key)
+        return if (unchanged && reuseItems && cached != null) cached else items(key, language = language)
     }
 
     // Without a sort, MDBList returns the list in the sort order its owner saved on mdblist.com.
-    suspend fun items(key: String, sort: String? = null, order: String = "asc"): List<MdbListLibraryItem> {
+    // `lang` localizes titles, descriptions and posters; items without a translation keep English.
+    suspend fun items(
+        key: String,
+        sort: String? = null,
+        order: String = "asc",
+        language: String = mdbListLibraryLanguage()
+    ): List<MdbListLibraryItem> {
         val path = mdbListLibraryItemsPath(key)
-        val initial = mapOf("limit" to "1000", "unified" to "true") +
+        val initial = mapOf("limit" to "1000", "unified" to "true", "lang" to language) +
             if (sort == null) mapOf("append_to_response" to "poster,description,genres")
             else mapOf("sort" to sort, "order" to order)
         var query = initial
@@ -134,6 +148,14 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
 }
 
 private val log = Logger.withTag("MdbListLibraryRemote")
+
+/**
+ * The `lang` for list item reads, taken from the TMDB display language setting so every
+ * tracker localizes to the same language. Read straight from storage (the settings
+ * repository's copy of it) so a sync never depends on that singleton having loaded.
+ */
+internal fun mdbListLibraryLanguage(): String =
+    normalizeTmdbLanguage(TmdbSettingsStorage.loadLanguage())
 
 internal fun mdbListLibraryItemsPath(key: String): String = when {
     key == MDBLIST_WATCHLIST_KEY -> "/watchlist/items"

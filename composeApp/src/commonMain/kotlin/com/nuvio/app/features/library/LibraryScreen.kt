@@ -177,6 +177,7 @@ fun LibraryScreen(
     val myStreamingProviders by SearchRepository.myStreamingServices.collectAsStateWithLifecycle()
     val streamingClassifications by SearchRepository.streamingProviderClassifications.collectAsStateWithLifecycle()
     val libraryStreamingProvidersState by LibraryStreamingProvidersRepository.uiState.collectAsStateWithLifecycle()
+    val libraryLocalizedArtworkState by LibraryLocalizedArtworkRepository.uiState.collectAsStateWithLifecycle()
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var observedOfflineState by remember { mutableStateOf(false) }
     val serversUiState by remember {
@@ -301,10 +302,18 @@ fun LibraryScreen(
     }
     val providerOrders = rememberLibraryProviderOrders(uiState.sourceMode, orderListKeys, effectiveSortOption)
     val visibleSortOption = if (providerOrders.failed) LibrarySortOption.DEFAULT else effectiveSortOption
-    val sortedSections = remember(uiState.sections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
+    // Tracker sections with any settled TMDB localizations overlaid, applied before sorting
+    // and projecting so title order and facet matching see the localized names.
+    val localizedSections = remember(uiState.sections, libraryLocalizedArtworkState.localizationsByKey) {
+        applyLibraryLocalizedArtwork(
+            sections = uiState.sections,
+            localizationsByKey = libraryLocalizedArtworkState.localizationsByKey,
+        )
+    }
+    val sortedSections = remember(localizedSections, displaySettings, uiState.sourceMode, sourceMode, providerOrders) {
         if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
             sortLibrarySections(
-                sections = uiState.sections,
+                sections = localizedSections,
                 selected = visibleSortOption,
                 sourceMode = uiState.sourceMode,
                 providerOrders = providerOrders.ranks,
@@ -342,6 +351,37 @@ fun LibraryScreen(
         if (libraryStreamingFilterActive) {
             LibraryStreamingProvidersRepository.ensureProviders(streamingScopeItems)
         }
+        Unit
+    }
+    val localizedArtworkScopeItems = remember(
+        sortedSections,
+        uiState.sections,
+        uiState.sourceMode,
+        sourceMode,
+        displaySettings,
+        visibleSortOption,
+    ) {
+        if (sourceMode != LibraryViewMode.Saved ||
+            !uiState.sourceMode.isRemoteTrackingSource ||
+            uiState.sourceMode == LibrarySourceMode.MDBLIST
+        ) {
+            emptyList()
+        } else {
+            libraryLocalizedArtworkScopeItems(
+                sections = if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
+                    sortedSections
+                } else {
+                    uiState.sections
+                },
+                layoutMode = displaySettings.layoutMode,
+                selectedSectionKey = displaySettings.selectedSectionKey,
+                sortOption = visibleSortOption,
+                previewLimit = LIBRARY_SECTION_PREVIEW_LIMIT,
+            )
+        }
+    }
+    remember(localizedArtworkScopeItems, tmdbSettings.language, tmdbSettings.enabled) {
+        LibraryLocalizedArtworkRepository.ensureItems(localizedArtworkScopeItems)
         Unit
     }
     val streamingLoadingProgress = remember(
@@ -384,7 +424,7 @@ fun LibraryScreen(
         }
     }
     val verticalProjection = remember(
-        uiState.sections,
+        localizedSections,
         uiState.sourceMode,
         libraryGenre,
         libraryYear,
@@ -402,7 +442,7 @@ fun LibraryScreen(
     ) {
         if (sourceMode == LibraryViewMode.Saved && displaySettings.layoutMode == LibraryLayoutMode.VERTICAL) {
             buildLibraryVerticalProjection(
-                sections = uiState.sections,
+                sections = localizedSections,
                 sourceMode = uiState.sourceMode,
                 selectedSectionKey = displaySettings.selectedSectionKey,
                 selectedType = displaySettings.selectedType,

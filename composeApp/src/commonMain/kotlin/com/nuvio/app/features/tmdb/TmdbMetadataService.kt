@@ -59,6 +59,8 @@ object TmdbMetadataService {
     private val backdropCache = linkedMapOf<String, String?>()
     private val backdropCacheMutex = Mutex()
     private val backdropRequests = Semaphore(4)
+    private val localizedTitlePosterCache = linkedMapOf<String, TmdbLocalizedTitlePoster>()
+    private val localizedTitlePosterCacheLock = SynchronizedObject()
 
     suspend fun fetchLocalizedBackdrop(id: String, type: String, language: String): String? =
         withContext(Dispatchers.Default) {
@@ -86,6 +88,53 @@ object TmdbMetadataService {
                 backdrop
             }
         }
+
+    /**
+     * Localized title and poster for a single TMDB title, for the Library artwork overlay.
+     * One details request per title: TMDB returns the title/name in [language] and a
+     * `poster_path` for that language first (falling back to the original language), which
+     * is the same pair [fetchEnrichment] builds its poster from — without the credits,
+     * images, trailers and provider calls the full enrichment needs.
+     * Returns null when the request itself failed (nothing proven).
+     */
+    internal suspend fun fetchLocalizedTitlePoster(
+        tmdbId: Int,
+        mediaType: String,
+        language: String,
+    ): TmdbLocalizedTitlePoster? = withContext(Dispatchers.Default) {
+        val normalizedMediaType = TmdbService.normalizeMediaType(mediaType)
+        if (normalizedMediaType != "movie" && normalizedMediaType != "tv") return@withContext null
+        val normalizedLanguage = normalizeTmdbLanguage(language)
+        val cacheKey = "$tmdbId:$normalizedMediaType:$normalizedLanguage"
+        synchronized(localizedTitlePosterCacheLock) {
+            localizedTitlePosterCache[cacheKey]?.let { return@withContext it }
+        }
+        val details = fetch<TmdbDetailsResponse>(
+            endpoint = "$normalizedMediaType/$tmdbId",
+            query = mapOf("language" to normalizedLanguage),
+        ) ?: return@withContext null
+        val localized = TmdbLocalizedTitlePoster(
+            title = listOf(details.title, details.name).firstNotNullOfOrNull { title ->
+                title?.trim()?.takeIf(String::isNotBlank)
+            },
+            poster = buildImageUrl(details.posterPath, "w500"),
+        )
+        if (localized.title == null && localized.poster == null) return@withContext null
+        synchronized(localizedTitlePosterCacheLock) {
+            localizedTitlePosterCache[cacheKey] = localized
+            if (localizedTitlePosterCache.size > 512) localizedTitlePosterCache.remove(localizedTitlePosterCache.keys.first())
+        }
+        localized
+    }
+
+    /**
+     * Whether Library items can be overlaid with TMDB titles/posters in the configured
+     * language: TMDB metadata is enabled and an API key (user or runtime-config) exists.
+     */
+    fun localizedTitlePosterAvailable(): Boolean {
+        val settings = TmdbSettingsRepository.snapshot()
+        return settings.enabled && TmdbSettingsRepository.effectiveApiKey().isNotBlank()
+    }
 
     suspend fun fetchPersonDetail(
         personId: Int,
@@ -1567,6 +1616,11 @@ object TmdbMetadataService {
 }
 
 private const val MaxProviderCatalogPages = 10
+
+internal data class TmdbLocalizedTitlePoster(
+    val title: String?,
+    val poster: String?,
+)
 
 internal data class TmdbEnrichment(
     val originalTitle: String? = null,

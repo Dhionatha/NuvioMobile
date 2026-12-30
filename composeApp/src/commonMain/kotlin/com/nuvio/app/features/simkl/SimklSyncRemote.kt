@@ -73,13 +73,14 @@ internal class SimklApiSyncRemote(
     override suspend fun fetchAllItems(request: SimklAllItemsRequest): SimklAllItemsResponse {
         val path = request.type?.let { type -> "/sync/all-items/${type.apiValue}" }
             ?: "/sync/all-items"
+        // No `language` parameter: `language=en` is the only value Simkl accepts and it forces
+        // English titles. Without it, titles come back in the account's profile language.
         val query = when (request) {
             is SimklAllItemsRequest.Bootstrap -> mapOf(
                 "extended" to "full_anime_seasons",
                 "episode_watched_at" to "yes",
                 "episode_tvdb_id" to "yes",
                 "include_all_episodes" to "yes",
-                "language" to "en",
             )
             is SimklAllItemsRequest.Changes -> mapOf(
                 "date_from" to request.dateFrom,
@@ -87,7 +88,6 @@ internal class SimklApiSyncRemote(
                 "episode_watched_at" to "yes",
                 "episode_tvdb_id" to "yes",
                 "include_all_episodes" to "yes",
-                "language" to "en",
             )
             SimklAllItemsRequest.CurrentIds -> mapOf(
                 "extended" to "simkl_ids_only",
@@ -126,7 +126,6 @@ internal class SimklApiSyncRemote(
                     put("episode_tvdb_id", "yes")
                     put("allow_rewatch", "yes")
                     put("episode_watched_at", "yes")
-                    put("language", "en")
                     // The guide's rule for this read: always pair it with date_from outside the
                     // initial sync. The delta carries the session rows of the changed items only,
                     // so every caller outside the initial sync hands one in and merges the result.
