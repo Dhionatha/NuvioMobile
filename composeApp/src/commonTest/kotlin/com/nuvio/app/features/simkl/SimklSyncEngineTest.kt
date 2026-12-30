@@ -62,9 +62,34 @@ class SimklSyncEngineTest {
     }
 
     @Test
-    fun `unchanged activities gate avoids library and playback calls`() = runBlocking {
+    fun `snapshot written with forced English titles bootstraps once instead of taking the delta`() = runBlocking {
         val current = SimklSyncSnapshot(
             isInitialized = true,
+            watermark = "v1",
+            activities = activities(all = "v1"),
+            entries = listOf(entry(SimklMediaType.SHOWS, "1")),
+            rewatchSessionsComplete = true,
+        )
+        val remote = ScriptedRemote(
+            Step.Activities(activities(all = "v1")),
+            Step.AllItems(SimklMediaType.SHOWS, responseOf(entry(SimklMediaType.SHOWS, "9"))),
+            Step.AllItems(SimklMediaType.MOVIES, responseOf(entry(SimklMediaType.MOVIES, "8"))),
+            Step.AllItems(SimklMediaType.ANIME, SimklAllItemsResponse()),
+            Step.Playback(emptyList()),
+        )
+
+        val result = SimklSyncEngine(remote) { 700L }.synchronize(current)
+
+        assertEquals(SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION, result.profileTitlesBootstrapVersion)
+        assertEquals(listOf("9", "8"), result.entries.mapNotNull { it.media?.ids?.idValue("simkl") })
+        assertTrue(remote.allItemsRequests.all { it is SimklAllItemsRequest.Bootstrap })
+        assertTrue(remote.isExhausted)
+    }
+
+    @Test
+    fun `unchanged activities gate avoids library and playback calls`() = runBlocking {
+        val current = SimklSyncSnapshot(
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1"),
             entries = listOf(entry(SimklMediaType.SHOWS, "1")),
@@ -83,7 +108,7 @@ class SimklSyncEngineTest {
     @Test
     fun `playback only activity refreshes playback without all items`() = runBlocking {
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1", playback = "p1", library = "l1"),
             entries = listOf(entry(SimklMediaType.SHOWS, "1")),
@@ -106,7 +131,7 @@ class SimklSyncEngineTest {
     @Test
     fun `settings only activity updates watermark without projection calls`() = runBlocking {
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1", library = "l1", settings = "s1"),
             entries = listOf(entry(SimklMediaType.SHOWS, "1")),
@@ -130,7 +155,7 @@ class SimklSyncEngineTest {
     fun `removal only activity reconciles ids without delta`() = runBlocking {
         val retained = entry(SimklMediaType.SHOWS, "1")
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1", removed = "r1", library = "l1"),
             entries = listOf(
@@ -192,7 +217,7 @@ class SimklSyncEngineTest {
                 tvShows = changedDomain.copy(all = "d2"),
             )
             val current = SimklSyncSnapshot(
-                isInitialized = true,
+                isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
                 watermark = "v1",
                 activities = previousActivities,
             )
@@ -216,7 +241,7 @@ class SimklSyncEngineTest {
     fun `watched delta discards retained playback without fetching playback`() = runBlocking {
         val retainedPlayback = episodePlayback("1", "2024-04-30T22:13:00Z")
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1", playback = "p1"),
             entries = listOf(entry(SimklMediaType.SHOWS, "1")),
@@ -270,7 +295,7 @@ class SimklSyncEngineTest {
     fun `delta merge reconciles removals and replaces changed playback atomically`() = runBlocking {
         val previousActivities = activities(all = "v1", removed = "r1", playback = "p1")
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = previousActivities,
             entries = listOf(
@@ -321,7 +346,7 @@ class SimklSyncEngineTest {
             localPosterUrl = "https://catalog.example/poster.webp",
         )
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1", library = "l1"),
             entries = listOf(currentEntry),
@@ -351,7 +376,7 @@ class SimklSyncEngineTest {
     @Test
     fun `failed delta leaves the caller snapshot unchanged`() = runBlocking {
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = activities(all = "v1"),
             entries = listOf(entry(SimklMediaType.SHOWS, "1")),
@@ -483,7 +508,7 @@ class SimklSyncEngineTest {
             removedFromList = "removed",
         )
         val current = SimklSyncSnapshot(
-            isInitialized = true,
+            isInitialized = true, profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = "v1",
             activities = SimklActivities(
                 all = "v1",
