@@ -149,8 +149,9 @@ internal fun libraryLocalizedArtworkScopeItems(
 }
 
 /**
- * Applies localized titles/posters over tracker items. Simkl keeps its own title (read in
- * the account's profile language by the sync) and only takes the poster; MDBList items are
+ * Applies localized titles/posters over tracker items. Every overlaid provider takes the
+ * TMDB title too: Simkl sync titles follow the account's profile language, which the app
+ * cannot set, so they are only a fallback until the overlay settles. MDBList items are
  * never overlaid (their sync is already localized). A missing title or poster in the
  * localization leaves the tracker's value in place.
  */
@@ -165,12 +166,8 @@ internal fun applyLibraryLocalizedArtwork(
                 item
             } else {
                 val localized = localizationsByKey[libraryDisplayItemKey(item)] ?: return@map item
-                val replaceTitle = !item.trackingProviderId.equals(
-                    TrackingProviderId.SIMKL.storageId,
-                    ignoreCase = true,
-                )
                 item.copy(
-                    name = if (replaceTitle) localized.title ?: item.name else item.name,
+                    name = localized.title ?: item.name,
                     poster = localized.poster ?: item.poster,
                 )
             }

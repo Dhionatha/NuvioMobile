@@ -28,7 +28,7 @@ class LibraryLocalizedArtworkTest {
     }
 
     @Test
-    fun `simkl items keep their profile-language title and only take the poster`() {
+    fun `simkl items take the localized title and poster over the profile-language ones`() {
         val simklItem = item(
             "tt0903747",
             name = "Breaking Bad",
@@ -42,7 +42,7 @@ class LibraryLocalizedArtworkTest {
 
         val result = applyLibraryLocalizedArtwork(sections, localizations).single().items.single()
 
-        assertEquals("Breaking Bad", result.name)
+        assertEquals("Breaking Bad (pt)", result.name)
         assertEquals("tmdb-poster", result.poster)
     }
 
