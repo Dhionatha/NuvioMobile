@@ -1,7 +1,9 @@
 package com.nuvio.app.features.mdblist
 
 import co.touchlab.kermit.Logger
-import com.nuvio.app.features.tmdb.TmdbSettingsStorage
+import com.nuvio.app.features.player.DeviceLanguagePreferences
+import com.nuvio.app.features.settings.AppLanguage
+import com.nuvio.app.features.settings.ThemeSettingsStorage
 import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
 import kotlinx.coroutines.CancellationException
 
@@ -21,7 +23,7 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
         val lists = decodeMdbListLibraryLists(userLists, accountId)
         val dynamicLists = decodeMdbListDynamicLists(userLists, accountId)
         val items = linkedMapOf(MDBLIST_WATCHLIST_KEY to items(MDBLIST_WATCHLIST_KEY, language = language))
-        // Items are downloaded in the TMDB display language (`lang`), so a language change
+        // Items are downloaded in the app display language (`lang`), so a language change
         // must re-download them just like an item-order change does.
         val reuseItems = !reloadItems && previous?.itemsOrder == MDBLIST_ITEMS_ORDER &&
             previous.itemsLanguage == language
@@ -150,12 +152,32 @@ internal class MdbListLibraryRemote(private val api: MdbListApiClient, private v
 private val log = Logger.withTag("MdbListLibraryRemote")
 
 /**
- * The `lang` for list item reads, taken from the TMDB display language setting so every
- * tracker localizes to the same language. Read straight from storage (the settings
- * repository's copy of it) so a sync never depends on that singleton having loaded.
+ * The `lang` for list item reads, taken from the app's selected UI language. MDBList
+ * localizes titles and posters on its own, so this deliberately does not depend on the
+ * TMDB language setting (or on TMDB being enabled at all). Read straight from storage
+ * so a sync never depends on the settings singleton having loaded.
  */
 internal fun mdbListLibraryLanguage(): String =
-    normalizeTmdbLanguage(TmdbSettingsStorage.loadLanguage())
+    resolveMdbListLibraryLanguage(
+        selectedAppLanguageCode = ThemeSettingsStorage.loadSelectedAppLanguage(),
+        deviceLanguageCodes = DeviceLanguagePreferences.preferredLanguageCodes(),
+    )
+
+internal fun resolveMdbListLibraryLanguage(
+    selectedAppLanguageCode: String?,
+    deviceLanguageCodes: List<String>,
+): String {
+    val selected = AppLanguage.fromCode(selectedAppLanguageCode)
+    val code = if (selected == AppLanguage.DEVICE) {
+        deviceLanguageCodes.firstOrNull()
+    } else {
+        selected.code
+    }
+    val normalized = normalizeTmdbLanguage(code)
+    // Regional English variants are the same language for MDBList; collapsing them keeps
+    // snapshots cached under plain `en` valid instead of forcing a re-download.
+    return if (normalized.startsWith("en")) "en" else normalized
+}
 
 internal fun mdbListLibraryItemsPath(key: String): String = when {
     key == MDBLIST_WATCHLIST_KEY -> "/watchlist/items"
