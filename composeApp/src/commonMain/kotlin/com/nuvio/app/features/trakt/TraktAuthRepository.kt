@@ -30,6 +30,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -316,26 +319,43 @@ object TraktAuthRepository : TrackingAuthProvider {
         }
         val (tokenUrl, body) = tokenRequest
 
-        val response = runCatching {
-            httpPostJsonWithHeaders(
+        val tokenResponse = runCatching {
+            httpRequestRaw(
+                method = "POST",
                 url = tokenUrl,
                 body = body,
-                headers = emptyMap(),
+                headers = mapOf(
+                    "Accept" to "application/json",
+                    "Content-Type" to "application/json",
+                ),
             )
         }.onFailure { error ->
             if (error is CancellationException) throw error
             log.w { "Failed to exchange Trakt auth code: ${error.message}" }
         }.getOrNull()
 
-        if (response == null) {
+        if (tokenResponse == null) {
             clearPendingAuthorization()
             persist(profileId)
             publish(isLoading = false, errorMessage = localizedString(Res.string.trakt_sign_in_complete_failed))
             return
         }
 
+        if (tokenResponse.status !in 200..299) {
+            // Error bodies carry only the OAuth error code/description, never tokens.
+            log.w { "Trakt token exchange failed with HTTP ${tokenResponse.status}: ${tokenResponse.body.take(300)}" }
+            clearPendingAuthorization()
+            persist(profileId)
+            publish(
+                isLoading = false,
+                errorMessage = traktOAuthErrorDescription(tokenResponse.body)
+                    ?: localizedString(Res.string.trakt_sign_in_complete_failed),
+            )
+            return
+        }
+
         val parsed = runCatching {
-            json.decodeFromString<TraktTokenResponse>(response)
+            json.decodeFromString<TraktTokenResponse>(tokenResponse.body)
         }.getOrNull()
 
         if (parsed == null) {
@@ -646,6 +666,13 @@ internal fun traktTokenRefreshResponseAction(status: Int): TraktTokenRefreshResp
     status in 200..299 -> TraktTokenRefreshResponseAction.ACCEPT
     else -> TraktTokenRefreshResponseAction.TRANSIENT_FAILURE
 }
+
+/** Human-readable OAuth error detail from a token-endpoint error body, when present. */
+internal fun traktOAuthErrorDescription(body: String): String? = runCatching {
+    val fields = Json.parseToJsonElement(body).jsonObject
+    fields["error_description"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+        ?: fields["error"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
+}.getOrNull()
 
 @Serializable
 private data class TraktAuthorizationCodeRequest(
