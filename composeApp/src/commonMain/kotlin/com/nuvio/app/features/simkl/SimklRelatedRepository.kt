@@ -5,8 +5,17 @@ import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.player.skip.SimklIdResolver
+import com.nuvio.app.features.tmdb.TmdbMetadataService
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
 import com.nuvio.app.features.trakt.TraktPlatformClock
 import com.nuvio.app.features.trakt.TraktSettingsRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -53,6 +62,7 @@ object SimklRelatedRepository {
     private val log = Logger.withTag("SimklRelated")
     private val json = Json { ignoreUnknownKeys = true }
     private val cache = mutableMapOf<String, TimedCache>()
+    private val localizationRequests = Semaphore(permits = 4)
 
     suspend fun getRelated(
         meta: MetaDetails,
@@ -91,10 +101,55 @@ object SimklRelatedRepository {
             return emptyList()
         }
 
-        val items = rawItems.mapNotNull(::itemToMetaPreview)
-            .distinctBy { "${it.type}:${it.id}" }
+        val mapped = rawItems.mapNotNull { dto ->
+            itemToMetaPreview(dto)?.let { preview -> preview to dto }
+        }.distinctBy { (preview, _) -> "${preview.type}:${preview.id}" }
+        val items = localizeWithTmdb(mapped)
         cache[cacheKey] = TimedCache(items, currentTimeMs())
         return items
+    }
+
+    /**
+     * Replaces Simkl titles/posters with the TMDB ones in the configured TMDB language.
+     * Simkl related items carry English titles and the single Simkl poster; the DTO's TMDB
+     * id resolves the localized pair through the same cached details call the Library
+     * overlay uses. Anything unresolvable keeps the Simkl values.
+     */
+    private suspend fun localizeWithTmdb(
+        mapped: List<Pair<MetaPreview, SimklRelatedItemDto>>,
+    ): List<MetaPreview> {
+        if (mapped.isEmpty() || !TmdbMetadataService.localizedTitlePosterAvailable()) {
+            return mapped.map { (preview, _) -> preview }
+        }
+        val language = normalizeTmdbLanguage(TmdbSettingsRepository.snapshot().language)
+        if (language.startsWith("en")) return mapped.map { (preview, _) -> preview }
+        return coroutineScope {
+            mapped.map { (preview, dto) ->
+                async { localizeItem(preview, dto, language) }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun localizeItem(
+        preview: MetaPreview,
+        dto: SimklRelatedItemDto,
+        language: String,
+    ): MetaPreview {
+        val tmdbId = dto.ids?.tmdb?.toIntOrNull() ?: return preview
+        val mediaType = if (resolveContentType(dto.type, dto.animeType) == "movie") "movie" else "tv"
+        val localized = try {
+            localizationRequests.withPermit {
+                TmdbMetadataService.fetchLocalizedTitlePoster(tmdbId, mediaType, language)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            null
+        } ?: return preview
+        return preview.copy(
+            name = localized.title ?: preview.name,
+            poster = localized.poster ?: preview.poster,
+        )
     }
 
     fun clearCache() { cache.clear() }
