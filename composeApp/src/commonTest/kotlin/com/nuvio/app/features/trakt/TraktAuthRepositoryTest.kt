@@ -74,6 +74,20 @@ class TraktAuthRepositoryTest {
     }
 
     @Test
+    fun `oauth error description is extracted from token error bodies`() {
+        assertEquals(
+            "invalid code_verifier",
+            traktOAuthErrorDescription("""{"error":"invalid_grant","error_description":"invalid code_verifier"}"""),
+        )
+        assertEquals(
+            "invalid_grant",
+            traktOAuthErrorDescription("""{"error":"invalid_grant"}"""),
+        )
+        assertEquals(null, traktOAuthErrorDescription("not json"))
+        assertEquals(null, traktOAuthErrorDescription("""{"access_token":"x"}"""))
+    }
+
+    @Test
     fun `non-400 failures preserve credentials for a later attempt`() {
         listOf(401, 429, 500, 503).forEach { status ->
             assertEquals(
