@@ -3,8 +3,10 @@ package com.nuvio.app.features.details
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class MetaDetailsRepositoryTest {
     private val preferred = MetaDetails("id", "series", "Localized", poster = "poster", description = "Localized description")
@@ -37,6 +39,44 @@ class MetaDetailsRepositoryTest {
             }
             assertSame(first, result)
         }
+    }
+
+    @Test
+    fun simklSourceRunsThePipelineEvenWhenTmdbAlreadyFilledTheList() {
+        // Regression: TMDB enrichment pre-fills moreLikeThis attributed to TMDB, so without
+        // the Simkl check the gate returned false and the Simkl relatedTitles never loaded.
+        assertTrue(
+            MetaDetailsRepository.shouldApplyMoreLikeThisSourceFor(
+                useSimklSource = true,
+                useTraktSource = false,
+                tmdbEnabled = true,
+                tmdbUseMoreLikeThis = true,
+                hasUnattributedMoreLikeThis = false,
+            ),
+        )
+    }
+
+    @Test
+    fun moreLikeThisGateKeepsExistingTriggersAndFastPath() {
+        fun gate(
+            useSimklSource: Boolean = false,
+            useTraktSource: Boolean = false,
+            tmdbEnabled: Boolean = true,
+            tmdbUseMoreLikeThis: Boolean = true,
+            hasUnattributedMoreLikeThis: Boolean = false,
+        ) = MetaDetailsRepository.shouldApplyMoreLikeThisSourceFor(
+            useSimklSource = useSimklSource,
+            useTraktSource = useTraktSource,
+            tmdbEnabled = tmdbEnabled,
+            tmdbUseMoreLikeThis = tmdbUseMoreLikeThis,
+            hasUnattributedMoreLikeThis = hasUnattributedMoreLikeThis,
+        )
+
+        assertFalse(gate())
+        assertTrue(gate(useTraktSource = true))
+        assertTrue(gate(tmdbEnabled = false))
+        assertTrue(gate(tmdbUseMoreLikeThis = false))
+        assertTrue(gate(hasUnattributedMoreLikeThis = true))
     }
 
     @Test
