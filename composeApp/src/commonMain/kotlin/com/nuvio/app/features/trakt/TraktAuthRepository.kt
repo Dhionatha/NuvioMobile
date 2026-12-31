@@ -33,7 +33,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlin.random.Random
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.StringResource
@@ -296,7 +295,7 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         val expectedState = authState.pendingAuthorizationState
         val callbackState = parsedUrl.parameters["state"].orEmpty().trim()
-        if (!expectedState.isNullOrBlank() && callbackState != expectedState) {
+        if (expectedState.isNullOrBlank() || !traktStateEquals(expectedState, callbackState)) {
             clearPendingAuthorization()
             persist(profileId)
             publish(
@@ -602,11 +601,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             pkceChallenge = pkceChallenge,
         )
 
-    private fun generateOauthState(): String {
-        val nowPart = TraktPlatformClock.nowEpochMs().toString(16)
-        val randomPart = Random.nextLong().toULong().toString(16)
-        return "$nowPart$randomPart"
-    }
+    private fun generateOauthState(): String = generateTraktOauthState()
 
     private fun isTokenExpiredOrExpiring(state: TraktAuthState): Boolean {
         val createdAt = state.createdAt ?: return true
@@ -653,6 +648,30 @@ internal fun buildTraktAuthorizationUrl(
     } else {
         base + "&code_challenge=${pkceChallenge.encodeURLParameter()}&code_challenge_method=S256"
     }
+}
+
+/**
+ * OAuth `state` value: 32 bytes of platform secure randomness, base64url-encoded
+ * (43 chars) — the same material the PKCE flow uses for its state. Unguessable state
+ * is what binds the browser callback to the sign-in this app initiated.
+ */
+internal fun generateTraktOauthState(): String =
+    SimklPkceCrypto.secureRandomBytes(32).base64UrlWithoutPadding()
+
+/**
+ * Constant-time equality for the callback `state` check: runs over the longer input
+ * without early exit so the comparison does not leak how much of the expected value
+ * a forged callback guessed correctly.
+ */
+internal fun traktStateEquals(expected: String, actual: String): Boolean {
+    var diff = expected.length xor actual.length
+    val maxLength = maxOf(expected.length, actual.length)
+    for (index in 0 until maxLength) {
+        val expectedChar = if (index < expected.length) expected[index].code else 0
+        val actualChar = if (index < actual.length) actual[index].code else 0
+        diff = diff or (expectedChar xor actualChar)
+    }
+    return diff == 0
 }
 
 internal enum class TraktTokenRefreshResponseAction {
