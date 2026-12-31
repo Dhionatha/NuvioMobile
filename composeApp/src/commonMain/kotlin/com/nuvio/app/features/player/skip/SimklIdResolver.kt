@@ -1,8 +1,9 @@
 package com.nuvio.app.features.player.skip
 
-import com.nuvio.app.features.addons.httpGetText
-import com.nuvio.app.features.simkl.SIMKL_API_BASE_URL
+import com.nuvio.app.features.simkl.SimklApi
+import com.nuvio.app.features.simkl.SimklApiRequest
 import com.nuvio.app.features.simkl.SimklConfig
+import com.nuvio.app.features.simkl.SimklHttpMethod
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -36,11 +37,25 @@ internal object SimklIdResolver {
     private val episodeCache = HashMap<Long, List<EpisodeMapping>>()
     private val animeSeasonCache = HashMap<String, List<AnimeSeasonEntry>>()
 
-    private fun commonParams(): String {
-        val clientId = SimklConfig.CLIENT_ID
-        val appName = SimklConfig.APP_NAME
-        return "client_id=$clientId&app-name=$appName&app-version=1.0"
-    }
+    /**
+     * Simkl catalog reads go through [SimklApi] so requests carry the client credentials,
+     * a descriptive User-Agent and the user token when the endpoint demands one. The
+     * `/search/id` lookup now answers 401 `user_token_required` without a token, which
+     * the previous raw unauthenticated calls silently turned into "title not found".
+     */
+    private suspend fun simklGet(
+        path: String,
+        query: Map<String, String> = emptyMap(),
+        requiresAuthentication: Boolean,
+    ): String =
+        SimklApi.client.execute(
+            SimklApiRequest(
+                method = SimklHttpMethod.GET,
+                path = path,
+                query = query,
+                requiresAuthentication = requiresAuthentication,
+            ),
+        ).body
 
     /** [onFailure] tells a request that failed apart from a title Simkl does not know. */
     suspend fun resolveIds(
@@ -54,7 +69,7 @@ internal object SimklIdResolver {
         if (SimklConfig.CLIENT_ID.isBlank()) return null
 
         return try {
-            val searchText = httpGetText("$SIMKL_API_BASE_URL/search/id?$source=$id&${commonParams()}")
+            val searchText = simklGet("/search/id", mapOf(source to id), requiresAuthentication = true)
             val results = json.parseToJsonElement(searchText).jsonArray
             if (results.isEmpty()) return null
 
@@ -82,7 +97,11 @@ internal object SimklIdResolver {
                 else -> "anime"
             }
 
-            val detailsText = httpGetText("$SIMKL_API_BASE_URL/$mediaType/$simklId?extended=full&${commonParams()}")
+            val detailsText = simklGet(
+                "/$mediaType/$simklId",
+                mapOf("extended" to "full"),
+                requiresAuthentication = false,
+            )
             val details = json.parseToJsonElement(detailsText).jsonObject
             val ids = details["ids"]?.jsonObject
 
@@ -110,7 +129,7 @@ internal object SimklIdResolver {
         if (SimklConfig.CLIENT_ID.isBlank()) return emptyList()
 
         return try {
-            val text = httpGetText("$SIMKL_API_BASE_URL/$type/episodes/$simklId?${commonParams()}")
+            val text = simklGet("/$type/episodes/$simklId", requiresAuthentication = false)
             val episodes = json.parseToJsonElement(text).jsonArray
             val mapping = mutableListOf<EpisodeMapping>()
             for (ep in episodes) {
@@ -180,8 +199,10 @@ internal object SimklIdResolver {
         }
 
         return try {
-            val text = httpGetText(
-                "$SIMKL_API_BASE_URL/$type/$parentSimklId?extended=full_anime_seasons&${commonParams()}"
+            val text = simklGet(
+                "/$type/$parentSimklId",
+                mapOf("extended" to "full_anime_seasons"),
+                requiresAuthentication = false,
             )
             val details = json.parseToJsonElement(text).jsonObject
             val seasonsArray = details["mapped_tvdb_seasons"]?.jsonArray ?: return null
@@ -206,7 +227,11 @@ internal object SimklIdResolver {
         idsCache[cacheKey]?.let { return it }
 
         return try {
-            val text = httpGetText("$SIMKL_API_BASE_URL/$type/$simklId?extended=full&${commonParams()}")
+            val text = simklGet(
+                "/$type/$simklId",
+                mapOf("extended" to "full"),
+                requiresAuthentication = false,
+            )
             val details = json.parseToJsonElement(text).jsonObject
             val ids = details["ids"]?.jsonObject
 
