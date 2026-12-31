@@ -74,6 +74,26 @@ class TraktAuthRepositoryTest {
     }
 
     @Test
+    fun `oauth state is 43-char base64url from secure randomness and unique per call`() {
+        val first = generateTraktOauthState()
+        val second = generateTraktOauthState()
+
+        assertEquals(43, first.length)
+        assertTrue(first.all { it.isLetterOrDigit() || it == '-' || it == '_' })
+        assertFalse(first == second)
+    }
+
+    @Test
+    fun `state comparison accepts only the exact expected value`() {
+        assertTrue(traktStateEquals("state-123", "state-123"))
+        assertTrue(traktStateEquals("", ""))
+        assertFalse(traktStateEquals("state-123", "state-124"))
+        assertFalse(traktStateEquals("state-123", "state-12"))
+        assertFalse(traktStateEquals("state-12", "state-123"))
+        assertFalse(traktStateEquals("state-123", ""))
+    }
+
+    @Test
     fun `oauth error description is extracted from token error bodies`() {
         assertEquals(
             "invalid code_verifier",
