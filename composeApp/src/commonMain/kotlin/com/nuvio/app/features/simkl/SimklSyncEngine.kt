@@ -3,6 +3,9 @@ package com.nuvio.app.features.simkl
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 
+/** First snapshot version whose titles were read in the account's profile language. */
+internal const val SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION = 1
+
 internal class SimklSyncEngine(
     private val remote: SimklSyncRemote,
     private val nowEpochMs: () -> Long,
@@ -13,7 +16,13 @@ internal class SimklSyncEngine(
         current: SimklSyncSnapshot,
         forceRewatchRead: Boolean = false,
     ): SimklSyncSnapshot {
-        if (!current.isInitialized) return initialSync()
+        // A snapshot written while titles were forced to English re-reads every title once
+        // (in the profile language now); a delta would leave unchanged entries in English.
+        if (!current.isInitialized ||
+            current.profileTitlesBootstrapVersion < SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION
+        ) {
+            return initialSync()
+        }
 
         val activities = remote.fetchActivities()
         if (
@@ -87,6 +96,7 @@ internal class SimklSyncEngine(
         val rewatch = readRewatchRuns(current = null, forceRewatchRead = false)
         return SimklSyncSnapshot(
             isInitialized = true,
+            profileTitlesBootstrapVersion = SIMKL_PROFILE_TITLES_BOOTSTRAP_VERSION,
             watermark = activities.all,
             activities = activities,
             entries = entries.distinctBy(SimklLibraryEntry::stableKey),

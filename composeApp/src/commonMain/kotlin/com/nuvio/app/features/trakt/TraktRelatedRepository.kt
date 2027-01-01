@@ -5,10 +5,19 @@ import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.home.PosterShape
+import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.normalizeTmdbLanguage
 import io.ktor.http.encodeURLParameter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -23,6 +32,7 @@ object TraktRelatedRepository {
     private val json = Json { ignoreUnknownKeys = true }
     private val cacheMutex = Mutex()
     private val cache = mutableMapOf<String, TimedCache>()
+    private val localizationRequests = Semaphore(permits = 4)
 
     suspend fun getRelated(
         meta: MetaDetails,
@@ -53,9 +63,11 @@ object TraktRelatedRepository {
             }
         }
 
-        val items = fetchRelated(target = target, headers = headers)
-            .distinctBy { it.stableRelatedKey() }
-            .take(RELATED_LIMIT)
+        val items = localizeWithTmdb(
+            fetchRelated(target = target, headers = headers)
+                .distinctBy { (preview, _) -> preview.stableRelatedKey() }
+                .take(RELATED_LIMIT),
+        )
 
         cacheMutex.withLock {
             cache[cacheKey] = TimedCache(
@@ -73,7 +85,7 @@ object TraktRelatedRepository {
     private suspend fun fetchRelated(
         target: ResolvedRelatedTarget,
         headers: Map<String, String>,
-    ): List<MetaPreview> {
+    ): List<Pair<MetaPreview, Int?>> {
         val endpoint = when (target.type) {
             TraktRelatedType.MOVIE -> "movies"
             TraktRelatedType.SHOW -> "shows"
@@ -92,10 +104,53 @@ object TraktRelatedRepository {
 
         return when (target.type) {
             TraktRelatedType.MOVIE -> json.decodeFromString<List<TraktRelatedMovieDto>>(response.body)
-                .mapNotNull { it.toMetaPreview() }
+                .mapNotNull { dto -> dto.toMetaPreview()?.let { preview -> preview to dto.ids?.tmdb } }
             TraktRelatedType.SHOW -> json.decodeFromString<List<TraktRelatedShowDto>>(response.body)
-                .mapNotNull { it.toMetaPreview() }
+                .mapNotNull { dto -> dto.toMetaPreview()?.let { preview -> preview to dto.ids?.tmdb } }
         }
+    }
+
+    /**
+     * Replaces Trakt titles/posters with the TMDB ones in the configured TMDB language.
+     * Trakt related items carry English titles and the single Trakt poster set; the DTO's
+     * TMDB id resolves the localized pair through the same cached details call the Library
+     * overlay and Simkl related use. Anything unresolvable keeps the Trakt values.
+     */
+    private suspend fun localizeWithTmdb(
+        mapped: List<Pair<MetaPreview, Int?>>,
+    ): List<MetaPreview> {
+        if (mapped.isEmpty() || !TmdbMetadataService.localizedTitlePosterAvailable()) {
+            return mapped.map { (preview, _) -> preview }
+        }
+        val language = normalizeTmdbLanguage(TmdbSettingsRepository.snapshot().language)
+        if (language.startsWith("en")) return mapped.map { (preview, _) -> preview }
+        return coroutineScope {
+            mapped.map { (preview, tmdbId) ->
+                async { localizeItem(preview, tmdbId, language) }
+            }.awaitAll()
+        }
+    }
+
+    private suspend fun localizeItem(
+        preview: MetaPreview,
+        tmdbId: Int?,
+        language: String,
+    ): MetaPreview {
+        if (tmdbId == null) return preview
+        val mediaType = if (preview.type == "movie") "movie" else "tv"
+        val localized = try {
+            localizationRequests.withPermit {
+                TmdbMetadataService.fetchLocalizedTitlePoster(tmdbId, mediaType, language)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            null
+        } ?: return preview
+        return preview.copy(
+            name = localized.title ?: preview.name,
+            poster = localized.poster ?: preview.poster,
+        )
     }
 
     private suspend fun resolveRelatedTarget(

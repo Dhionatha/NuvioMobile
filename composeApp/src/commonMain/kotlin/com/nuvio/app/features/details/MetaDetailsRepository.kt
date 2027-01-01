@@ -616,11 +616,32 @@ object MetaDetailsRepository {
         val trackingSettings = TrackingSettingsRepository.uiState.value
         val isTraktAuthenticated = TraktAuthRepository.uiState.value.mode == TraktConnectionMode.CONNECTED
         val tmdbSettings = TmdbSettingsRepository.snapshot()
-        return shouldUseTraktMoreLikeThis(
-            isAuthenticated = isTraktAuthenticated,
-            source = trackingSettings.moreLikeThisSource,
-        ) || !tmdbSettings.enabled || !tmdbSettings.useMoreLikeThis || meta.moreLikeThisSource == null && meta.moreLikeThis.isNotEmpty()
+        return shouldApplyMoreLikeThisSourceFor(
+            useSimklSource = shouldUseSimklMoreLikeThis(trackingSettings.moreLikeThisSource),
+            useTraktSource = shouldUseTraktMoreLikeThis(
+                isAuthenticated = isTraktAuthenticated,
+                source = trackingSettings.moreLikeThisSource,
+            ),
+            tmdbEnabled = tmdbSettings.enabled,
+            tmdbUseMoreLikeThis = tmdbSettings.useMoreLikeThis,
+            hasUnattributedMoreLikeThis = meta.moreLikeThisSource == null && meta.moreLikeThis.isNotEmpty(),
+        )
     }
+
+    /**
+     * Whether the meta-screen pipeline must run [applyMoreLikeThisSource]. The Simkl check
+     * matters because TMDB enrichment pre-fills the list (attributed to TMDB) whenever the
+     * addon brought none: without it, a Simkl preference would never replace that list
+     * unless an unrelated enrichment happened to trigger the pipeline.
+     */
+    internal fun shouldApplyMoreLikeThisSourceFor(
+        useSimklSource: Boolean,
+        useTraktSource: Boolean,
+        tmdbEnabled: Boolean,
+        tmdbUseMoreLikeThis: Boolean,
+        hasUnattributedMoreLikeThis: Boolean,
+    ): Boolean = useSimklSource || useTraktSource || !tmdbEnabled || !tmdbUseMoreLikeThis ||
+        hasUnattributedMoreLikeThis
 
     private fun buildMetaScreenSettingsFingerprint(
         settings: com.nuvio.app.features.mdblist.MdbListSettings,
@@ -628,15 +649,18 @@ object MetaDetailsRepository {
         TrackingSettingsRepository.ensureLoaded()
         TraktAuthRepository.ensureLoaded()
         TmdbSettingsRepository.ensureLoaded()
+        com.nuvio.app.features.simkl.SimklAuthRepository.ensureLoaded()
         val providers = settings.enabledProvidersInPriorityOrder().joinToString(",")
         val trackingSettings = TrackingSettingsRepository.uiState.value
         val traktAuthMode = TraktAuthRepository.uiState.value.mode
+        val simklAuthenticated = com.nuvio.app.features.simkl.SimklAuthRepository.isAuthenticated.value
         val tmdbSettings = TmdbSettingsRepository.snapshot()
         val keywordSettings = MetaScreenSettingsRepository.keywordsSettings()
         return buildString {
             append("${settings.enabled}:${settings.apiKey.trim()}:$providers")
             append("|mdblist_account=${settings.accountScope.takeUnless { settings.hasApiKey }}")
             append("|more_like=${trackingSettings.moreLikeThisSource}:$traktAuthMode")
+            append("|simkl_auth=$simklAuthenticated")
             append("|tmdb=${tmdbSettings.enabled}:${tmdbSettings.useMoreLikeThis}:${tmdbSettings.language}")
             append("|keywords=${keywordSettings.sectionEnabled}:${keywordSettings.sources.map { it.id }.sorted()}")
             append("|keyword_sources=tmdb_key=${TmdbSettingsRepository.effectiveApiKey().isNotBlank()}:mdblist_credentials=${settings.hasCredentials}")

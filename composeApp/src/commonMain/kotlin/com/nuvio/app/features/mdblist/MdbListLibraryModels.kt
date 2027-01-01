@@ -142,6 +142,12 @@ data class MdbListLibrarySnapshot(
     val externalLists: List<MdbListExternalList> = emptyList(),
     val hiddenListKeys: Set<String> = emptySet(),
     val itemsOrder: Int = 0,
+    /**
+     * Display language the cached items were downloaded with (`lang` on the list item reads).
+     * Snapshots from before localized reads carry the default, which matches English, so
+     * only a language change forces the lists to be downloaded again.
+     */
+    val itemsLanguage: String = "en",
     val dynamicLists: List<MdbListDynamicList> = emptyList(),
     val likedLists: List<MdbListLikedList> = emptyList()
 ) {
