@@ -281,6 +281,7 @@ fun TabletDetailHero(
     showOverallRatings: Boolean,
     showParentsGuide: Boolean,
     isMdbListActive: Boolean,
+    ratingOrder: List<String> = emptyList(),
     horizontalPadding: Dp,
     heroTrailerSourceUrl: String?,
     heroTrailerReady: Boolean,
@@ -381,6 +382,7 @@ fun TabletDetailHero(
                             ratings = linkedRatings,
                             modifier = Modifier.widthIn(max = 520.dp),
                             onRatingUrlClick = onOpenExternalUrl,
+                            ratingOrder = ratingOrder,
                         )
                     }
                 }

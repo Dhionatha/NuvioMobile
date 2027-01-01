@@ -136,6 +136,7 @@ fun NuvioPosterCard(
     bottomLeftText: String? = null,
     isWatched: Boolean = false,
     parentsGuideIndicator: ParentsGuideCompatibility? = null,
+    isInLibrary: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -261,7 +262,7 @@ fun NuvioPosterCard(
                 }
             }
 
-            NuvioPosterWatchedOverlay(isWatched = isWatched)
+            NuvioPosterWatchedOverlay(isWatched = isWatched, isInLibrary = isInLibrary)
 
             parentsGuideIndicator?.let { indicator ->
                 ParentsGuideArtworkBadge(
