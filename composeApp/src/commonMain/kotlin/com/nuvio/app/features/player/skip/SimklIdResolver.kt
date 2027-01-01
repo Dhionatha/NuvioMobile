@@ -2,6 +2,7 @@ package com.nuvio.app.features.player.skip
 
 import com.nuvio.app.features.simkl.SimklApi
 import com.nuvio.app.features.simkl.SimklApiRequest
+import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.simkl.SimklConfig
 import com.nuvio.app.features.simkl.SimklHttpMethod
 import kotlinx.serialization.json.Json
@@ -69,6 +70,10 @@ internal object SimklIdResolver {
         if (SimklConfig.CLIENT_ID.isBlank()) return null
 
         return try {
+            // Without a user token the lookup cannot run at all. Treat that like a missing
+            // client id (neutral unavailable, no onFailure) so callers that only cache
+            // complete lookups — skip-intro — keep caching their other sources.
+            if (SimklAuthRepository.authorizedAccessToken().isNullOrBlank()) return null
             val searchText = simklGet("/search/id", mapOf(source to id), requiresAuthentication = true)
             val results = json.parseToJsonElement(searchText).jsonArray
             if (results.isEmpty()) return null
