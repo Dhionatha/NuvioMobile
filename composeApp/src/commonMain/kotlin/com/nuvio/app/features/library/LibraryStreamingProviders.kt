@@ -142,6 +142,36 @@ internal suspend fun resolveLibraryItemTmdbId(item: LibraryItem, mediaType: Stri
     return TmdbService.ensureTmdbId(imdbId, mediaType)?.toIntOrNull()
 }
 
+/**
+ * Items whose watch providers the streaming filter should fetch: every rail item in
+ * horizontal layout, or the selected section's items in vertical layout (remote sources
+ * fall back to the first section, matching the projection). The selected section is the
+ * display-settings selection the user actually tapped — a stale local copy here once
+ * silently scoped fetches to the first section, leaving the visible section's items
+ * unsettled and permanently visible under the filter.
+ */
+internal fun libraryStreamingScopeItems(
+    sections: List<LibrarySection>,
+    sortedSections: List<LibrarySection>,
+    isSavedViewMode: Boolean,
+    layoutMode: LibraryLayoutMode,
+    sourceMode: LibrarySourceMode,
+    selectedSectionKey: String?,
+): List<LibraryItem> {
+    if (!isSavedViewMode) return emptyList()
+    val scoped = if (layoutMode == LibraryLayoutMode.HORIZONTAL) {
+        sortedSections.flatMap { section -> section.items }
+    } else {
+        val selectedSection = if (sourceMode.isRemoteTrackingSource) {
+            sections.firstOrNull { it.type == selectedSectionKey } ?: sections.firstOrNull()
+        } else {
+            sections.firstOrNull { it.type == selectedSectionKey }
+        }
+        selectedSection?.items ?: sections.flatMap { section -> section.items }
+    }
+    return scoped.distinctBy(::libraryDisplayItemKey)
+}
+
 private fun parsePrefixedTmdbId(id: String): Int? {
     val trimmed = id.trim()
     val numeric = when {

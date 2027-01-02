@@ -505,6 +505,72 @@ class LibraryDisplaySettingsTest {
         )
     }
 
+    @Test
+    fun `streaming scope follows the display-selected section for remote sources`() {
+        val watching = LibrarySection("simkl:status:watching", "Watching", listOf(item("w1")))
+        val planToWatch = LibrarySection("simkl:status:plantowatch", "Plan to Watch", listOf(item("p1")))
+        val sections = listOf(watching, planToWatch)
+
+        fun scope(selectedSectionKey: String?) = libraryStreamingScopeItems(
+            sections = sections,
+            sortedSections = emptyList(),
+            isSavedViewMode = true,
+            layoutMode = LibraryLayoutMode.VERTICAL,
+            sourceMode = LibrarySourceMode.SIMKL,
+            selectedSectionKey = selectedSectionKey,
+        ).map { it.id }
+
+        // Regression: the scope used to read a stale local section key (always null after
+        // the controls moved to display-settings), so it always fetched the first section
+        // and the visible section's items never settled under the streaming filter.
+        assertEquals(listOf("p1"), scope("simkl:status:plantowatch"))
+        assertEquals(listOf("w1"), scope("simkl:status:watching"))
+        assertEquals(listOf("w1"), scope(null))
+        assertEquals(listOf("w1"), scope("missing"))
+    }
+
+    @Test
+    fun `streaming scope covers sorted rails horizontally and all local sections without a selection`() {
+        val sections = listOf(
+            LibrarySection("a", "A", listOf(item("a1"), item("a2"))),
+            LibrarySection("b", "B", listOf(item("b1"))),
+        )
+        val sorted = listOf(
+            LibrarySection("b", "B", listOf(item("b1"), item("b1"))),
+            LibrarySection("a", "A", listOf(item("a2"), item("a1"))),
+        )
+
+        val horizontal = libraryStreamingScopeItems(
+            sections = sections,
+            sortedSections = sorted,
+            isSavedViewMode = true,
+            layoutMode = LibraryLayoutMode.HORIZONTAL,
+            sourceMode = LibrarySourceMode.SIMKL,
+            selectedSectionKey = "a",
+        ).map { it.id }
+        assertEquals(listOf("b1", "a2", "a1"), horizontal)
+
+        val localUnknown = libraryStreamingScopeItems(
+            sections = sections,
+            sortedSections = emptyList(),
+            isSavedViewMode = true,
+            layoutMode = LibraryLayoutMode.VERTICAL,
+            sourceMode = LibrarySourceMode.LOCAL,
+            selectedSectionKey = "missing",
+        ).map { it.id }
+        assertEquals(listOf("a1", "a2", "b1"), localUnknown)
+
+        val notSaved = libraryStreamingScopeItems(
+            sections = sections,
+            sortedSections = sorted,
+            isSavedViewMode = false,
+            layoutMode = LibraryLayoutMode.HORIZONTAL,
+            sourceMode = LibrarySourceMode.SIMKL,
+            selectedSectionKey = "a",
+        )
+        assertEquals(emptyList(), notSaved.map { it.id })
+    }
+
     private fun item(
         id: String,
         type: String = "movie",

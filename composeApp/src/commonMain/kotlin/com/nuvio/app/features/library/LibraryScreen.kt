@@ -206,8 +206,6 @@ fun LibraryScreen(
     val libraryWatchedFilter = remember(libraryWatchedFilterName) {
         runCatching { LibraryWatchedFilter.valueOf(libraryWatchedFilterName) }.getOrDefault(LibraryWatchedFilter.ALL)
     }
-    var selectedLibrarySectionKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedLibraryType by rememberSaveable { mutableStateOf<String?>(null) }
     // Independent of the Discover streaming selection: same per-facet memory shape, but
     // session-scoped like the other Library facets (genre/year/watched).
     var libraryStreamingOfferName by rememberSaveable { mutableStateOf(StreamingOfferFilter.ALL.name) }
@@ -326,23 +324,17 @@ fun LibraryScreen(
         uiState.sections,
         uiState.sourceMode,
         sortedSections,
-        displaySettings.layoutMode,
-        selectedLibrarySectionKey,
+        displaySettings,
         sourceMode,
     ) {
-        if (sourceMode != LibraryViewMode.Saved) {
-            emptyList()
-        } else if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
-            sortedSections.flatMap { section -> section.items }
-        } else {
-            val selectedSection = if (uiState.sourceMode.isRemoteTrackingSource) {
-                uiState.sections.firstOrNull { it.type == selectedLibrarySectionKey }
-                    ?: uiState.sections.firstOrNull()
-            } else {
-                uiState.sections.firstOrNull { it.type == selectedLibrarySectionKey }
-            }
-            selectedSection?.items ?: uiState.sections.flatMap { section -> section.items }
-        }.distinctBy(::libraryDisplayItemKey)
+        libraryStreamingScopeItems(
+            sections = uiState.sections,
+            sortedSections = sortedSections,
+            isSavedViewMode = sourceMode == LibraryViewMode.Saved,
+            layoutMode = displaySettings.layoutMode,
+            sourceMode = uiState.sourceMode,
+            selectedSectionKey = displaySettings.selectedSectionKey,
+        )
     }
     val streamingScopeKeys = remember(streamingScopeItems) {
         streamingScopeItems.mapTo(mutableSetOf(), ::libraryDisplayItemKey)
